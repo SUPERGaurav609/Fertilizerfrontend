@@ -54,11 +54,16 @@ export default function AdminPanel() {
   });
   const [catName, setCatName] = useState('');
   const [prodForm, setProdForm] = useState({
+    srNo: '',
     name: '',
     sku: '',
     category: '',
-    unit: '50 Kg Bag',
+    packType: 'Bag',
+    outerBag: '',
+    unit: '',
     unitPrice: '',
+    includeGst: '',
+    mrp: '',
     gstPercent: 5,
     availabilityStatus: 'Available',
     materialNote: '',
@@ -120,8 +125,12 @@ export default function AdminPanel() {
 
   const handleAddProduct = async (e) => {
     e.preventDefault();
-    await api.post('/admin/products', { ...prodForm, unitPrice: Number(prodForm.unitPrice) });
-    setProdForm({ ...prodForm, name: '', sku: '', unitPrice: '', materialNote: '' });
+    await api.post('/admin/products', {
+      ...prodForm,
+      unit: `${prodForm.packType} (${prodForm.outerBag})`,
+      unitPrice: Number(prodForm.unitPrice),
+    });
+    setProdForm({ ...prodForm, srNo: '', name: '', sku: '', outerBag: '', unitPrice: '', includeGst: '', mrp: '', materialNote: '' });
     setOpenModal(null);
     showToast('Product added');
     loadData();
@@ -206,20 +215,22 @@ export default function AdminPanel() {
   ];
 
   const productColumns = [
+    { header: 'SR. No.', render: (p) => <span className="font-bold text-slate-600">{p.srNo || '—'}</span>, exportValue: (p) => p.srNo || '' },
     {
-      header: 'Product',
+      header: 'Name of products',
       render: (p) => (
         <div>
           <p className="font-bold text-slate-800">{p.name}</p>
-          <p className="text-[11px] text-slate-400">{p.sku}</p>
+          <p className="text-[11px] text-slate-400">{p.category?.name || '—'}</p>
         </div>
       ),
-      exportValue: (p) => `${p.name} (${p.sku})`,
+      exportValue: (p) => p.name,
     },
-    { header: 'Category', render: (p) => p.category?.name || '—', exportValue: (p) => p.category?.name || '' },
-    { header: 'Unit', accessor: 'unit' },
-    { header: 'Price (INR)', render: (p) => <span className="font-bold">{formatINR(p.unitPrice)}</span>, exportValue: (p) => p.unitPrice },
-    { header: 'Availability', accessor: 'availabilityStatus' },
+    { header: 'Case/Bag/Drum/Pouch', render: (p) => p.packType || '—', exportValue: (p) => p.packType || '' },
+    { header: 'Outer Bag', render: (p) => <span className="font-semibold">{p.outerBag || p.unit}</span>, exportValue: (p) => p.outerBag || p.unit },
+    { header: 'Without GST rate', render: (p) => <span className="font-semibold">₹{Number(p.unitPrice).toFixed(2)}</span>, exportValue: (p) => Number(p.unitPrice).toFixed(2) },
+    { header: 'Include GST', render: (p) => <span className="font-bold text-emerald-700">{p.includeGst || '—'}</span>, exportValue: (p) => p.includeGst || '' },
+    { header: 'MRP/Unit', render: (p) => <span className="font-bold text-slate-800">{p.mrp || '—'}</span>, exportValue: (p) => p.mrp || '' },
   ];
 
   const dealerColumns = [
@@ -440,20 +451,44 @@ export default function AdminPanel() {
         </form>
       </FormModal>
 
-      <FormModal open={openModal === 'product'} onClose={() => setOpenModal(null)} title="Add Product & Price" theme={theme}>
+      <FormModal open={openModal === 'product'} onClose={() => setOpenModal(null)} title="Add Product (Distributor Price List)" theme={theme}>
         <form onSubmit={handleAddProduct} className="space-y-3 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Product Name *</label>
-            <input type="text" required value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">SR. No.</label>
+              <input type="text" value={prodForm.srNo} onChange={(e) => setProdForm({ ...prodForm, srNo: e.target.value })} placeholder="e.g., XXV" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div className="col-span-2">
+              <label className="block font-semibold text-slate-600 mb-1">Name of Product *</label>
+              <input type="text" required value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block font-semibold text-slate-600 mb-1">SKU *</label>
-              <input type="text" required value={prodForm.sku} onChange={(e) => setProdForm({ ...prodForm, sku: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              <input type="text" required value={prodForm.sku} onChange={(e) => setProdForm({ ...prodForm, sku: e.target.value })} placeholder="PKN-108" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
             <div>
-              <label className="block font-semibold text-slate-600 mb-1">Unit Price (₹) *</label>
-              <input type="number" required value={prodForm.unitPrice} onChange={(e) => setProdForm({ ...prodForm, unitPrice: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              <label className="block font-semibold text-slate-600 mb-1">Pack Type *</label>
+              <input type="text" required value={prodForm.packType} onChange={(e) => setProdForm({ ...prodForm, packType: e.target.value })} placeholder="Bag / Pouch / Bottle" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Outer Bag *</label>
+              <input type="text" required value={prodForm.outerBag} onChange={(e) => setProdForm({ ...prodForm, outerBag: e.target.value })} placeholder="1Kgx25" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Without GST Rate *</label>
+              <input type="number" step="0.01" required value={prodForm.unitPrice} onChange={(e) => setProdForm({ ...prodForm, unitPrice: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Include GST</label>
+              <input type="text" value={prodForm.includeGst} onChange={(e) => setProdForm({ ...prodForm, includeGst: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">MRP / Unit</label>
+              <input type="text" value={prodForm.mrp} onChange={(e) => setProdForm({ ...prodForm, mrp: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
