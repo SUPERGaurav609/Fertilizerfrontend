@@ -19,6 +19,7 @@ import StatusBadge from '../../components/StatusBadge';
 import OrderDetailModal from '../../components/OrderDetailModal';
 import DataTable from '../../components/DataTable';
 import FormModal from '../../components/FormModal';
+import SearchableSelect from '../../components/SearchableSelect';
 
 const theme = PANEL_THEMES.sales;
 
@@ -353,21 +354,21 @@ export default function SalesPanel() {
                   + New Party
                 </button>
               </div>
-              <select
+              <SearchableSelect
                 value={dealerId}
-                onChange={(e) => {
-                  setDealerId(e.target.value);
-                  const d = data.dealers.find((dl) => dl._id === e.target.value);
+                onChange={(val) => {
+                  setDealerId(val);
+                  const d = data.dealers.find((dl) => dl._id === val);
                   if (d) setDeliveryAddress(d.address || '');
                 }}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2"
-              >
-                {data.dealers.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.firmName} ({d.region}) {d.pendingDues > 0 ? `— Dues: ${formatINR(d.pendingDues)}` : ''}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select Party / Dealer"
+                searchPlaceholder="Search firm, region..."
+                options={data.dealers.map((d) => ({
+                  value: d._id,
+                  label: `${d.firmName} (${d.region})`,
+                  sublabel: d.pendingDues > 0 ? `Pending Dues: ${formatINR(d.pendingDues)}` : d.name,
+                }))}
+              />
             </div>
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Delivery Address</label>
@@ -388,21 +389,22 @@ export default function SalesPanel() {
             </div>
             {orderItems.map((item, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border border-slate-200/80">
-                <select
+                <SearchableSelect
+                  className="col-span-8"
                   value={item.productId}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const next = [...orderItems];
-                    next[idx].productId = e.target.value;
+                    next[idx].productId = val;
                     setOrderItems(next);
                   }}
-                  className="col-span-8 rounded-lg border border-slate-300 bg-white px-2.5 py-2"
-                >
-                  {data.products.map((p) => (
-                    <option key={p._id} value={p._id}>
-                      {p.name} ({p.packType || ''} {p.outerBag || p.unit}) — ₹{p.unitPrice}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select Product"
+                  searchPlaceholder="Search product name, pack, rate..."
+                  options={data.products.map((p) => ({
+                    value: p._id,
+                    label: `${p.name} (${p.packType || ''} ${p.outerBag || p.unit}) — ₹${p.unitPrice}`,
+                    sublabel: p.category?.name || p.sku,
+                  }))}
+                />
                 <input
                   type="number"
                   min="1"

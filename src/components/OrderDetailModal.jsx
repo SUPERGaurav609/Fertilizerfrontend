@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 import { formatINR } from '../config/panelThemes';
+import SearchableSelect from './SearchableSelect';
 
 export default function OrderDetailModal({
   order,
@@ -183,26 +184,27 @@ export default function OrderDetailModal({
               </div>
               {editItems.map((item, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                  <select
+                  <SearchableSelect
+                    className="col-span-6"
                     value={item.productId}
-                    onChange={(e) => {
-                      const prod = products.find((p) => p._id === e.target.value);
+                    onChange={(val) => {
+                      const prod = products.find((p) => p._id === val);
                       const next = [...editItems];
                       next[idx] = {
                         ...next[idx],
-                        productId: e.target.value,
+                        productId: val,
                         unitPrice: prod ? prod.unitPrice : next[idx].unitPrice,
                       };
                       setEditItems(next);
                     }}
-                    className="col-span-6 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                  >
-                    {products.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.name} ({p.unit})
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select Product"
+                    searchPlaceholder="Search product..."
+                    options={products.map((p) => ({
+                      value: p._id,
+                      label: `${p.name} (${p.outerBag || p.unit})`,
+                      sublabel: `Rate: ₹${p.unitPrice}`,
+                    }))}
+                  />
                   <input
                     type="number"
                     min="1"
