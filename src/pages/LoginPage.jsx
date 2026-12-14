@@ -56,17 +56,13 @@ export default function LoginPage() {
       <div className="w-full max-w-4xl bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left: Role Portal Selector */}
         <div className={`lg:col-span-5 p-6 sm:p-8 border-b lg:border-b-0 lg:border-r ${theme.cardBorder} ${theme.sidebarBg}`}>
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-14 h-11 rounded-xl bg-amber-50 border border-amber-200/80 p-0.5 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
+          <div className="mb-6">
+            <div className="w-full h-24 rounded-2xl bg-amber-50/90 border border-amber-200/80 p-2 flex items-center justify-center shadow-xs overflow-hidden">
               <img
                 src="/navratana-logo.jpg"
                 alt="PK Navratana"
-                className="w-full h-full object-contain rounded-lg"
+                className="w-full h-full object-contain rounded-xl"
               />
-            </div>
-            <div>
-              <h1 className="text-lg font-extrabold text-slate-900 leading-tight">PK Navratana</h1>
-              <p className="text-xs text-slate-500">Fertilizer Sales & Dispatch Portal</p>
             </div>
           </div>
 

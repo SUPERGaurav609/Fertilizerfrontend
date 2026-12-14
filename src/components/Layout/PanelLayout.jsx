@@ -62,19 +62,13 @@ export default function PanelLayout({
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
       {/* Brand */}
-      <div className="px-4 py-4 border-b border-slate-200/70">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-10 rounded-xl bg-amber-50 border border-amber-200/80 p-0.5 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
-            <img
-              src="/navratana-logo.jpg"
-              alt="PK Navratana"
-              className="w-full h-full object-contain rounded-lg"
-            />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm font-extrabold text-slate-900 leading-tight truncate">PK Navratana</h1>
-            <p className={`text-[11px] font-semibold truncate ${theme.accentText}`}>{theme.shortTitle}</p>
-          </div>
+      <div className="px-4 py-3.5 border-b border-slate-200/70">
+        <div className="w-full h-16 rounded-2xl bg-amber-50/90 border border-amber-200/80 p-1.5 flex items-center justify-center shadow-xs overflow-hidden">
+          <img
+            src="/navratana-logo.jpg"
+            alt="PK Navratana"
+            className="w-full h-full object-contain rounded-xl"
+          />
         </div>
       </div>
 
