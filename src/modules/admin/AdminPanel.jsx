@@ -1,0 +1,527 @@
+import { useState, useEffect } from 'react';
+import {
+  LayoutDashboard,
+  Users,
+  Package,
+  Building2,
+  BarChart3,
+  Plus,
+  Eye,
+  IndianRupee,
+  AlertTriangle,
+  Truck,
+  CheckCircle2,
+  Tag,
+} from 'lucide-react';
+import api from '../../api/client';
+import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
+import PanelLayout from '../../components/Layout/PanelLayout';
+import StatCard from '../../components/StatCard';
+import StatusBadge from '../../components/StatusBadge';
+import OrderDetailModal from '../../components/OrderDetailModal';
+import DataTable from '../../components/DataTable';
+import FormModal from '../../components/FormModal';
+import AdminReportsDrilldown from './AdminReportsDrilldown';
+
+const theme = PANEL_THEMES.admin;
+
+export default function AdminPanel() {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [data, setData] = useState({
+    stats: {},
+    users: [],
+    categories: [],
+    products: [],
+    dealers: [],
+    orders: [],
+    attendance: [],
+  });
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState('');
+
+  // Modal states
+  const [openModal, setOpenModal] = useState(null); // 'user' | 'category' | 'product' | 'dealer'
+
+  const [userForm, setUserForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    role: 'sales',
+    region: 'Central UP',
+    password: 'password123',
+  });
+  const [catName, setCatName] = useState('');
+  const [prodForm, setProdForm] = useState({
+    name: '',
+    sku: '',
+    category: '',
+    unit: '50 Kg Bag',
+    unitPrice: '',
+    gstPercent: 5,
+    availabilityStatus: 'Available',
+    materialNote: '',
+  });
+  const [dealerForm, setDealerForm] = useState({
+    name: '',
+    firmName: '',
+    phone: '',
+    region: 'Central UP',
+    pendingDues: 0,
+    address: '',
+  });
+
+  const loadData = async () => {
+    try {
+      const res = await api.get('/admin/dashboard');
+      setData(res.data);
+      if (res.data.categories.length && !prodForm.category) {
+        setProdForm((p) => ({ ...p, category: res.data.categories[0]._id }));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  };
+
+  const handleAddUser = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/admin/users', userForm);
+    showToast(res.data.message);
+    setUserForm({ name: '', email: '', phone: '', role: 'sales', region: 'Central UP', password: 'password123' });
+    setOpenModal(null);
+    loadData();
+  };
+
+  const handleToggleUser = async (u) => {
+    await api.put(`/admin/users/${u._id}`, { isActive: !u.isActive });
+    showToast(`${u.name} ${!u.isActive ? 'activated' : 'deactivated'}`);
+    loadData();
+  };
+
+  const handleAddCategory = async (e) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    await api.post('/admin/categories', { name: catName });
+    setCatName('');
+    setOpenModal(null);
+    showToast('Category added');
+    loadData();
+  };
+
+  const handleAddProduct = async (e) => {
+    e.preventDefault();
+    await api.post('/admin/products', { ...prodForm, unitPrice: Number(prodForm.unitPrice) });
+    setProdForm({ ...prodForm, name: '', sku: '', unitPrice: '', materialNote: '' });
+    setOpenModal(null);
+    showToast('Product added');
+    loadData();
+  };
+
+  const handleAddDealer = async (e) => {
+    e.preventDefault();
+    await api.post('/admin/dealers', { ...dealerForm, pendingDues: Number(dealerForm.pendingDues) });
+    setDealerForm({ name: '', firmName: '', phone: '', region: 'Central UP', pendingDues: 0, address: '' });
+    setOpenModal(null);
+    showToast('Dealer added');
+    loadData();
+  };
+
+  const filteredUsers =
+    roleFilter === 'all' ? data.users : data.users.filter((u) => u.role === roleFilter);
+
+  const navItems = [
+    { id: 'dashboard', label: 'Central Oversight', icon: LayoutDashboard },
+    { id: 'users', label: 'Manage Teams', icon: Users, badge: data.users.length },
+    { id: 'catalog', label: 'Categories & Products', icon: Package },
+    { id: 'dealers', label: 'Dealers & Amounts', icon: Building2 },
+    { id: 'reports', label: 'All Reports & Logs', icon: BarChart3 },
+  ];
+
+  const orderColumns = [
+    { header: 'Order #', render: (o) => <span className="font-bold text-slate-800">{o.orderNumber}</span>, exportValue: (o) => o.orderNumber },
+    { header: 'Sales Exec', render: (o) => o.salesPerson?.name || '—', exportValue: (o) => o.salesPerson?.name || '' },
+    { header: 'Dealer', render: (o) => <span className="font-medium">{o.dealer?.firmName}</span>, exportValue: (o) => o.dealer?.firmName || '' },
+    { header: 'Amount (INR)', render: (o) => <span className="font-bold">{formatINR(o.totalAmount)}</span>, exportValue: (o) => o.totalAmount },
+    { header: 'Status', render: (o) => <StatusBadge status={o.status} />, exportValue: (o) => ORDER_STATUS_META[o.status]?.label || o.status },
+    {
+      header: 'View',
+      align: 'right',
+      exportable: false,
+      render: (o) => (
+        <button
+          onClick={() => setSelectedOrder(o)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+        >
+          <Eye className="w-3.5 h-3.5" /> Inspect
+        </button>
+      ),
+    },
+  ];
+
+  const userColumns = [
+    {
+      header: 'Name & Contact',
+      render: (u) => (
+        <div>
+          <p className="font-bold text-slate-800">{u.name}</p>
+          <p className="text-[11px] text-slate-400">{u.email} • {u.phone}</p>
+        </div>
+      ),
+      exportValue: (u) => `${u.name} (${u.email}, ${u.phone})`,
+    },
+    { header: 'Role', render: (u) => <span className="uppercase font-bold text-rose-700">{u.role}</span>, exportValue: (u) => u.role.toUpperCase() },
+    { header: 'Region', accessor: 'region' },
+    {
+      header: 'Status',
+      render: (u) => (
+        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${u.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+          {u.isActive ? 'Active' : 'Inactive'}
+        </span>
+      ),
+      exportValue: (u) => (u.isActive ? 'Active' : 'Inactive'),
+    },
+    {
+      header: 'Action',
+      align: 'right',
+      exportable: false,
+      render: (u) => (
+        <button
+          onClick={() => handleToggleUser(u)}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold cursor-pointer"
+        >
+          {u.isActive ? 'Deactivate' : 'Activate'}
+        </button>
+      ),
+    },
+  ];
+
+  const productColumns = [
+    {
+      header: 'Product',
+      render: (p) => (
+        <div>
+          <p className="font-bold text-slate-800">{p.name}</p>
+          <p className="text-[11px] text-slate-400">{p.sku}</p>
+        </div>
+      ),
+      exportValue: (p) => `${p.name} (${p.sku})`,
+    },
+    { header: 'Category', render: (p) => p.category?.name || '—', exportValue: (p) => p.category?.name || '' },
+    { header: 'Unit', accessor: 'unit' },
+    { header: 'Price (INR)', render: (p) => <span className="font-bold">{formatINR(p.unitPrice)}</span>, exportValue: (p) => p.unitPrice },
+    { header: 'Availability', accessor: 'availabilityStatus' },
+  ];
+
+  const dealerColumns = [
+    { header: 'Firm Name', render: (d) => <span className="font-bold text-slate-800">{d.firmName}</span>, exportValue: (d) => d.firmName },
+    { header: 'Contact', render: (d) => `${d.name} • ${d.phone}`, exportValue: (d) => `${d.name} (${d.phone})` },
+    { header: 'Region', accessor: 'region' },
+    {
+      header: 'Pending Dues (INR)',
+      align: 'right',
+      render: (d) => (
+        <span className={`font-extrabold ${d.pendingDues > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+          {formatINR(d.pendingDues)}
+        </span>
+      ),
+      exportValue: (d) => d.pendingDues || 0,
+    },
+  ];
+
+  const attendanceColumns = [
+    { header: 'Date', render: (a) => <span className="font-bold">{a.date}</span>, exportValue: (a) => a.date },
+    { header: 'Executive', render: (a) => a.user?.name || '—', exportValue: (a) => a.user?.name || '' },
+    { header: 'Status', accessor: 'status' },
+    { header: 'Location', accessor: 'location' },
+    { header: 'Notes', render: (a) => <span className="text-slate-500">{a.notes || '—'}</span>, exportValue: (a) => a.notes || '' },
+  ];
+
+  return (
+    <PanelLayout theme={theme} navItems={navItems} activeTab={activeTab} onTabChange={setActiveTab}>
+      {toast && (
+        <div className="mb-4 p-3 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-md">
+          {toast}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="py-20 text-center text-sm text-slate-500">Loading Main Admin Portal...</div>
+      ) : (
+        <>
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard label="Total System Revenue" value={formatINR(data.stats.totalRevenue)} icon={IndianRupee} theme={theme} />
+                <StatCard label="Total Orders" value={data.stats.totalOrders || 0} icon={CheckCircle2} theme={theme} />
+                <StatCard label="Pending Party Dues" value={formatINR(data.stats.pendingDues)} icon={AlertTriangle} theme={theme} alert={data.stats.pendingDues > 0} />
+                <StatCard label="Dispatched Orders" value={data.stats.dispatchedOrders || 0} icon={Truck} theme={theme} />
+              </div>
+
+              <DataTable
+                title="Live Order Pipeline (All Modules)"
+                subtitle="Central oversight view. Order editing is strictly restricted to RM and AGM."
+                columns={orderColumns}
+                data={data.orders}
+                theme={theme}
+                exportFileName="Admin_Order_Pipeline"
+                searchPlaceholder="Search order #, dealer, sales exec..."
+              />
+            </div>
+          )}
+
+          {activeTab === 'users' && (
+            <DataTable
+              title="Manage All Teams"
+              subtitle="Add or manage Sales Executives, RM, AGM, Account Team, and Factory users."
+              columns={userColumns}
+              data={filteredUsers}
+              theme={theme}
+              exportFileName="Admin_Team_Members"
+              searchPlaceholder="Search name, email, role..."
+              headerActions={
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-1 text-[11px]">
+                    {['all', 'sales', 'rm', 'agm', 'accountant', 'factory'].map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => setRoleFilter(r)}
+                        className={`px-2.5 py-1 rounded-full font-bold uppercase cursor-pointer ${
+                          roleFilter === r ? theme.activeNav : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => setOpenModal('user')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                  >
+                    <Plus className="w-4 h-4" /> Add Team Member
+                  </button>
+                </div>
+              }
+            />
+          )}
+
+          {activeTab === 'catalog' && (
+            <div className="space-y-5">
+              {/* Categories Strip */}
+              <div className={`bg-white/95 rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${theme.cardBorder}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700 mr-1 flex items-center gap-1">
+                    <Tag className="w-3.5 h-3.5" /> Categories:
+                  </span>
+                  {data.categories.map((c) => (
+                    <span key={c._id} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${theme.softBadge}`}>
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setOpenModal('category')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Category
+                </button>
+              </div>
+
+              <DataTable
+                title="Products & Pricing"
+                subtitle="Manage fertilizer catalog, unit rates, and basic availability status."
+                columns={productColumns}
+                data={data.products}
+                theme={theme}
+                exportFileName="Admin_Products_Catalog"
+                searchPlaceholder="Search product name, SKU, category..."
+                headerActions={
+                  <button
+                    onClick={() => setOpenModal('product')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                  >
+                    <Plus className="w-4 h-4" /> Add Product
+                  </button>
+                }
+              />
+            </div>
+          )}
+
+          {activeTab === 'dealers' && (
+            <DataTable
+              title="Dealers & Outstanding Amounts"
+              subtitle="Manage registered parties/dealers and opening dues."
+              columns={dealerColumns}
+              data={data.dealers}
+              theme={theme}
+              exportFileName="Admin_Dealers_List"
+              searchPlaceholder="Search firm, owner, region..."
+              headerActions={
+                <button
+                  onClick={() => setOpenModal('dealer')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                >
+                  <Plus className="w-4 h-4" /> Add Dealer
+                </button>
+              }
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <AdminReportsDrilldown
+              data={data}
+              theme={theme}
+              onInspectOrder={(ord) => setSelectedOrder(ord)}
+            />
+          )}
+        </>
+      )}
+
+      {/* Modals for All Admin Forms */}
+      <FormModal open={openModal === 'user'} onClose={() => setOpenModal(null)} title="Add Team Member" subtitle="Create an account for any department panel" theme={theme}>
+        <form onSubmit={handleAddUser} className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
+            <input type="text" required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Email *</label>
+              <input type="email" required value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Phone *</label>
+              <input type="text" required value={userForm.phone} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Role Panel *</label>
+              <select value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+                <option value="sales">Sales Executive</option>
+                <option value="rm">Regional Manager (RM)</option>
+                <option value="agm">AGM</option>
+                <option value="accountant">Account Team</option>
+                <option value="factory">Factory Panel</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Region / Zone</label>
+              <input type="text" value={userForm.region} onChange={(e) => setUserForm({ ...userForm, region: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Create Account</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={openModal === 'category'} onClose={() => setOpenModal(null)} title="Add Product Category" theme={theme} maxWidth="max-w-md">
+        <form onSubmit={handleAddCategory} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Category Name *</label>
+            <input type="text" required placeholder="e.g., Organic Bio-Fertilizers" value={catName} onChange={(e) => setCatName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Add Category</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={openModal === 'product'} onClose={() => setOpenModal(null)} title="Add Product & Price" theme={theme}>
+        <form onSubmit={handleAddProduct} className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Product Name *</label>
+            <input type="text" required value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">SKU *</label>
+              <input type="text" required value={prodForm.sku} onChange={(e) => setProdForm({ ...prodForm, sku: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Unit Price (₹) *</label>
+              <input type="number" required value={prodForm.unitPrice} onChange={(e) => setProdForm({ ...prodForm, unitPrice: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Category *</label>
+              <select value={prodForm.category} onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+                {data.categories.map((c) => (
+                  <option key={c._id} value={c._id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Availability</label>
+              <select value={prodForm.availabilityStatus} onChange={(e) => setProdForm({ ...prodForm, availabilityStatus: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+                <option value="Available">Available</option>
+                <option value="Low Stock">Low Stock</option>
+                <option value="Out of Stock">Out of Stock</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Add Product</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={openModal === 'dealer'} onClose={() => setOpenModal(null)} title="Add Party / Dealer" theme={theme}>
+        <form onSubmit={handleAddDealer} className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Firm Name *</label>
+            <input type="text" required value={dealerForm.firmName} onChange={(e) => setDealerForm({ ...dealerForm, firmName: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Owner Name *</label>
+              <input type="text" required value={dealerForm.name} onChange={(e) => setDealerForm({ ...dealerForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Phone *</label>
+              <input type="text" required value={dealerForm.phone} onChange={(e) => setDealerForm({ ...dealerForm, phone: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Region</label>
+              <input type="text" value={dealerForm.region} onChange={(e) => setDealerForm({ ...dealerForm, region: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Opening Dues (₹)</label>
+              <input type="number" value={dealerForm.pendingDues} onChange={(e) => setDealerForm({ ...dealerForm, pendingDues: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Dealer</button>
+          </div>
+        </form>
+      </FormModal>
+
+      {selectedOrder && (
+        <OrderDetailModal
+          order={selectedOrder}
+          onClose={() => setSelectedOrder(null)}
+          userRole="admin"
+          theme={theme}
+        />
+      )}
+    </PanelLayout>
+  );
+}
