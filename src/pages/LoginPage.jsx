@@ -57,11 +57,11 @@ export default function LoginPage() {
         {/* Left: Role Portal Selector */}
         <div className={`lg:col-span-5 p-6 sm:p-8 border-b lg:border-b-0 lg:border-r ${theme.cardBorder} ${theme.sidebarBg}`}>
           <div className="mb-6">
-            <div className="w-full h-24 rounded-2xl bg-amber-50/90 border border-amber-200/80 p-2 flex items-center justify-center shadow-xs overflow-hidden">
+            <div className="w-full h-28 rounded-2xl bg-black border-2 border-amber-500 ring-4 ring-amber-200/60 p-2 flex items-center justify-center shadow-md overflow-hidden">
               <img
                 src="/navratana-logo.jpg"
                 alt="PK Navratana"
-                className="w-full h-full object-contain rounded-xl"
+                className="w-full h-full object-contain"
               />
             </div>
           </div>
