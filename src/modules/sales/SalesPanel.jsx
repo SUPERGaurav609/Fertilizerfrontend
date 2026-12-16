@@ -10,6 +10,11 @@ import {
   Clock,
   AlertTriangle,
   IndianRupee,
+  MapPin,
+  Camera,
+  Upload,
+  Gauge,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -20,6 +25,7 @@ import OrderDetailModal from '../../components/OrderDetailModal';
 import DataTable from '../../components/DataTable';
 import FormModal from '../../components/FormModal';
 import SearchableSelect from '../../components/SearchableSelect';
+import { getCurrentLocationWithAddress, compressImageToDataUrl } from '../../utils/imageAndGeo';
 
 const theme = PANEL_THEMES.sales;
 
@@ -35,8 +41,20 @@ export default function SalesPanel() {
   // Modal states
   const [openModal, setOpenModal] = useState(null); // 'attendance' | 'order' | 'dealer'
 
-  // Attendance form
-  const [attForm, setAttForm] = useState({ location: 'Field Visit', notes: '', status: 'Present' });
+  // Attendance form (Punch-In / Punch-Out with GPS & Meter Reading)
+  const [attForm, setAttForm] = useState({
+    location: '',
+    lat: undefined,
+    lng: undefined,
+    meterReading: '',
+    meterPhoto: '',
+    notes: '',
+    status: 'Present',
+  });
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState('');
+  const [attError, setAttError] = useState('');
+  const [photoPreviewModal, setPhotoPreviewModal] = useState(null);
 
   // Add Dealer form
   const [dealerForm, setDealerForm] = useState({
@@ -87,12 +105,57 @@ export default function SalesPanel() {
     setTimeout(() => setToast(''), 3500);
   };
 
+  const detectLocation = async () => {
+    setGeoLoading(true);
+    setGeoError('');
+    try {
+      const { lat, lng, address } = await getCurrentLocationWithAddress();
+      setAttForm((prev) => ({ ...prev, lat, lng, location: address }));
+    } catch (err) {
+      setGeoError(err.message || 'Unable to fetch GPS location. You can enter route manually.');
+    } finally {
+      setGeoLoading(false);
+    }
+  };
+
+  const openAttendanceModal = () => {
+    setAttError('');
+    setAttForm({
+      location: '',
+      lat: undefined,
+      lng: undefined,
+      meterReading: '',
+      meterPhoto: '',
+      notes: '',
+      status: 'Present',
+    });
+    setOpenModal('attendance');
+    detectLocation();
+  };
+
+  const handleMeterPhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setAttForm((prev) => ({ ...prev, meterPhoto: dataUrl }));
+      setAttError('');
+    } catch {
+      setAttError('Could not process image. Please try another photo.');
+    }
+  };
+
   const handleMarkAttendance = async (e) => {
     e.preventDefault();
-    const res = await api.post('/sales/attendance', attForm);
-    setOpenModal(null);
-    showToast(res.data.message);
-    loadAll();
+    setAttError('');
+    try {
+      const res = await api.post('/sales/attendance', attForm);
+      setOpenModal(null);
+      showToast(res.data.message);
+      loadAll();
+    } catch (err) {
+      setAttError(err.response?.data?.message || 'Failed to mark attendance');
+    }
   };
 
   const handleAddDealer = async (e) => {
@@ -178,10 +241,74 @@ export default function SalesPanel() {
       render: (r) => <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${theme.softBadge}`}>{r.status}</span>,
       exportValue: (r) => r.status,
     },
-    { header: 'Location', accessor: 'location' },
-    { header: 'Check-In', render: (r) => new Date(r.checkInTime).toLocaleTimeString(), exportValue: (r) => new Date(r.checkInTime).toLocaleTimeString() },
-    { header: 'Check-Out', render: (r) => (r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString() : '—'), exportValue: (r) => (r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString() : '—') },
-    { header: 'Notes', render: (r) => r.notes || '—', exportValue: (r) => r.notes || '' },
+    {
+      header: 'Start / End Meter',
+      render: (r) => (
+        <div className="text-[11px]">
+          <p>Start: <strong>{r.startMeterReading ?? '—'} km</strong></p>
+          <p>End: <strong>{r.endMeterReading ?? '—'} km</strong></p>
+        </div>
+      ),
+      exportValue: (r) => `Start: ${r.startMeterReading ?? '-'} km | End: ${r.endMeterReading ?? '-'} km`,
+    },
+    {
+      header: 'Distance',
+      render: (r) => (
+        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+          {r.distanceKm || 0} km
+        </span>
+      ),
+      exportValue: (r) => `${r.distanceKm || 0} km`,
+    },
+    {
+      header: 'Location (GPS)',
+      render: (r) => (
+        <div className="max-w-[200px]">
+          <p className="truncate text-slate-700" title={r.location}>{r.location}</p>
+          {r.checkInLat && r.checkInLng && (
+            <a
+              href={`https://maps.google.com/?q=${r.checkInLat},${r.checkInLng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[10px] font-bold text-amber-700 hover:underline inline-flex items-center gap-0.5"
+            >
+              <MapPin className="w-3 h-3" /> Map Pin
+            </a>
+          )}
+        </div>
+      ),
+      exportValue: (r) => r.location || '',
+    },
+    {
+      header: 'Meter Photos',
+      exportable: false,
+      render: (r) => (
+        <div className="flex items-center gap-1.5">
+          {r.startMeterPhoto && (
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewModal({ title: `Start Meter (${r.startMeterReading} km)`, src: r.startMeterPhoto })}
+              className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden hover:ring-2 hover:ring-amber-400 cursor-pointer"
+              title="View Start Meter Photo"
+            >
+              <img src={r.startMeterPhoto} alt="Start Meter" className="w-full h-full object-cover" />
+            </button>
+          )}
+          {r.endMeterPhoto && (
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewModal({ title: `End Meter (${r.endMeterReading} km)`, src: r.endMeterPhoto })}
+              className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden hover:ring-2 hover:ring-amber-400 cursor-pointer"
+              title="View End Meter Photo"
+            >
+              <img src={r.endMeterPhoto} alt="End Meter" className="w-full h-full object-cover" />
+            </button>
+          )}
+          {!r.startMeterPhoto && !r.endMeterPhoto && <span className="text-slate-400">—</span>}
+        </div>
+      ),
+    },
+    { header: 'Check-In / Out', render: (r) => `${new Date(r.checkInTime).toLocaleTimeString()} / ${r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString() : '—'}`, exportValue: (r) => `${new Date(r.checkInTime).toLocaleTimeString()} / ${r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString() : '-'}` },
   ];
 
   return (
@@ -212,21 +339,25 @@ export default function SalesPanel() {
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      {data.todayAttendance ? 'Attendance Marked for Today' : 'Daily Attendance Pending'}
+                      {data.todayAttendance
+                        ? data.todayAttendance.checkOutTime
+                          ? `Punched Out Today • Distance: ${data.todayAttendance.distanceKm || 0} km`
+                          : `Punched In (Start Meter: ${data.todayAttendance.startMeterReading ?? '—'} km)`
+                        : 'Daily Punch-In Pending'}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {data.todayAttendance
                         ? `Checked in at ${new Date(data.todayAttendance.checkInTime).toLocaleTimeString()} • ${data.todayAttendance.location}`
-                        : 'Mark your field attendance before submitting today’s dealer orders.'}
+                        : 'Punch in with your live GPS location, meter reading & meter photo.'}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => setOpenModal('attendance')}
-                    className="px-4 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                    onClick={openAttendanceModal}
+                    className="px-4 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
                   >
-                    {data.todayAttendance ? 'Update / Check-Out' : 'Mark Attendance'}
+                    {data.todayAttendance ? 'Punch Out (End Meter)' : 'Punch In (Start Meter)'}
                   </button>
                   <button
                     onClick={() => {
@@ -277,10 +408,10 @@ export default function SalesPanel() {
               searchPlaceholder="Search date, location, status..."
               headerActions={
                 <button
-                  onClick={() => setOpenModal('attendance')}
+                  onClick={openAttendanceModal}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                 >
-                  <CalendarCheck className="w-4 h-4" /> {data.todayAttendance ? 'Update / Check-Out' : 'Mark Attendance'}
+                  <CalendarCheck className="w-4 h-4" /> {data.todayAttendance ? 'Punch Out (End Meter)' : 'Punch In (Start Meter)'}
                 </button>
               }
             />
@@ -308,32 +439,151 @@ export default function SalesPanel() {
         </div>
       )}
 
-      {/* Modal: Mark Attendance */}
-      <FormModal open={openModal === 'attendance'} onClose={() => setOpenModal(null)} title="Mark Daily Attendance" subtitle="Record your field check-in or check-out" theme={theme} maxWidth="max-w-md">
+      {/* Modal: Punch-In / Punch-Out with GPS & Meter Reading */}
+      <FormModal
+        open={openModal === 'attendance'}
+        onClose={() => setOpenModal(null)}
+        title={data.todayAttendance ? 'Punch Out — End Meter & Location' : 'Punch In — Start Meter & Location'}
+        subtitle={
+          data.todayAttendance
+            ? `Start Meter Reading: ${data.todayAttendance.startMeterReading ?? 0} km`
+            : 'Auto-captures GPS location + requires Meter Reading & Photo'
+        }
+        theme={theme}
+        maxWidth="max-w-lg"
+      >
         <form onSubmit={handleMarkAttendance} className="space-y-3.5 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Work Status</label>
-            <select value={attForm.status} onChange={(e) => setAttForm({ ...attForm, status: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
-              <option value="Present">Present (Field Visit)</option>
-              <option value="Field Tour">Outstation Field Tour</option>
-              <option value="Half Day">Half Day</option>
-            </select>
+          {attError && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold">
+              {attError}
+            </div>
+          )}
+
+          {/* Live GPS Location */}
+          <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-amber-900 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-amber-600" /> Live GPS Location
+              </span>
+              <button
+                type="button"
+                onClick={detectLocation}
+                disabled={geoLoading}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:underline cursor-pointer"
+              >
+                <RefreshCw className={`w-3 h-3 ${geoLoading ? 'animate-spin' : ''}`} />
+                {geoLoading ? 'Detecting...' : 'Refresh GPS'}
+              </button>
+            </div>
+            {geoError && <p className="text-[11px] text-red-600">{geoError}</p>}
+            <input
+              type="text"
+              required
+              value={attForm.location}
+              onChange={(e) => setAttForm({ ...attForm, location: e.target.value })}
+              className="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs"
+              placeholder={geoLoading ? 'Fetching GPS address...' : 'Detected location / route'}
+            />
+            {attForm.lat && attForm.lng && (
+              <p className="text-[10px] text-slate-500">
+                Coordinates: {attForm.lat}, {attForm.lng}
+              </p>
+            )}
           </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Route / Location</label>
-            <input type="text" required value={attForm.location} onChange={(e) => setAttForm({ ...attForm, location: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="e.g., Sitapur Mandi Route" />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                <Gauge className="w-3.5 h-3.5 text-amber-600" />
+                {data.todayAttendance ? 'End Meter Reading (km) *' : 'Start Meter Reading (km) *'}
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min={data.todayAttendance?.startMeterReading || 0}
+                required
+                value={attForm.meterReading}
+                onChange={(e) => setAttForm({ ...attForm, meterReading: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold"
+                placeholder="e.g., 45210"
+              />
+              {data.todayAttendance && attForm.meterReading !== '' && (
+                <p className="mt-1 text-[11px] font-bold text-emerald-700">
+                  Today's Distance: {Math.max(0, Math.round((Number(attForm.meterReading) - (data.todayAttendance.startMeterReading || 0)) * 10) / 10)} km
+                </p>
+              )}
+            </div>
+
+            {!data.todayAttendance && (
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Work Status</label>
+                <select value={attForm.status} onChange={(e) => setAttForm({ ...attForm, status: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+                  <option value="Present">Present (Field Visit)</option>
+                  <option value="Field Tour">Outstation Field Tour</option>
+                  <option value="Half Day">Half Day</option>
+                </select>
+              </div>
+            )}
           </div>
+
+          {/* Camera Click OR Upload Meter Photo */}
+          <div className="space-y-2">
+            <label className="block font-semibold text-slate-600">
+              {data.todayAttendance ? 'End Meter Photo (Camera or Upload) *' : 'Start Meter Photo (Camera or Upload) *'}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold cursor-pointer">
+                <Camera className="w-4 h-4" /> Click Camera Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleMeterPhotoChange}
+                  className="hidden"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer">
+                <Upload className="w-4 h-4" /> Upload Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleMeterPhotoChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            {attForm.meterPhoto && (
+              <div className="mt-2 relative w-full h-40 rounded-xl border border-slate-200 overflow-hidden bg-slate-100">
+                <img src={attForm.meterPhoto} alt="Meter Preview" className="w-full h-full object-contain" />
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Visit Notes</label>
-            <textarea rows="3" value={attForm.notes} onChange={(e) => setAttForm({ ...attForm, notes: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Dealers visited or follow-up summary" />
+            <textarea rows="2" value={attForm.notes} onChange={(e) => setAttForm({ ...attForm, notes: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Dealers visited or route summary" />
           </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>
-              {data.todayAttendance ? 'Update / Check-Out' : 'Mark Check-In'}
+              {data.todayAttendance ? 'Confirm Punch Out' : 'Confirm Punch In'}
             </button>
           </div>
         </form>
+      </FormModal>
+
+      {/* Meter Photo Lightbox Modal */}
+      <FormModal
+        open={!!photoPreviewModal}
+        onClose={() => setPhotoPreviewModal(null)}
+        title={photoPreviewModal?.title || 'Meter Photo'}
+        theme={theme}
+        maxWidth="max-w-lg"
+      >
+        {photoPreviewModal && (
+          <img src={photoPreviewModal.src} alt={photoPreviewModal.title} className="w-full max-h-[70vh] object-contain rounded-xl border border-slate-200" />
+        )}
       </FormModal>
 
       {/* Modal: Add Today Order */}

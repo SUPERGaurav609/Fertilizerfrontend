@@ -135,6 +135,20 @@ export default function AdminReportsDrilldown({ data, theme, onInspectOrder }) {
     { header: 'Date', render: (a) => <span className="font-bold">{a.date}</span>, exportValue: (a) => a.date },
     { header: 'Executive', render: (a) => a.user?.name || '—', exportValue: (a) => a.user?.name || '' },
     { header: 'Status', accessor: 'status' },
+    {
+      header: 'Start / End Meter',
+      render: (a) => `${a.startMeterReading ?? '—'} / ${a.endMeterReading ?? '—'} km`,
+      exportValue: (a) => `Start: ${a.startMeterReading ?? '-'} | End: ${a.endMeterReading ?? '-'}`,
+    },
+    {
+      header: 'Distance',
+      render: (a) => (
+        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+          {a.distanceKm || 0} km
+        </span>
+      ),
+      exportValue: (a) => `${a.distanceKm || 0} km`,
+    },
     { header: 'Location', accessor: 'location' },
     { header: 'Check-In', render: (a) => new Date(a.checkInTime).toLocaleTimeString(), exportValue: (a) => new Date(a.checkInTime).toLocaleTimeString() },
     { header: 'Notes', render: (a) => <span className="text-slate-500">{a.notes || '—'}</span>, exportValue: (a) => a.notes || '' },
