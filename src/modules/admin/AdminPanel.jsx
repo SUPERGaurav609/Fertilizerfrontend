@@ -53,7 +53,8 @@ export default function AdminPanel() {
     phone: '',
     role: 'sales',
     region: 'Central UP',
-    password: 'password123',
+    reportingTo: '',
+    password: 'AgriFlow@2026',
   });
   const [catName, setCatName] = useState('');
   const [prodForm, setProdForm] = useState({
@@ -76,6 +77,7 @@ export default function AdminPanel() {
     firmName: '',
     phone: '',
     region: 'Central UP',
+    assignedSalesPerson: '',
     pendingDues: 0,
     address: '',
   });
@@ -109,7 +111,7 @@ export default function AdminPanel() {
     e.preventDefault();
     const res = await api.post('/admin/users', userForm);
     showToast(res.data.message);
-    setUserForm({ name: '', email: '', phone: '', role: 'sales', region: 'Central UP', password: 'password123' });
+    setUserForm({ name: '', email: '', phone: '', role: 'sales', region: 'Central UP', reportingTo: '', password: 'AgriFlow@2026' });
     setOpenModal(null);
     loadData();
   };
@@ -146,7 +148,7 @@ export default function AdminPanel() {
   const handleAddDealer = async (e) => {
     e.preventDefault();
     await api.post('/admin/dealers', { ...dealerForm, pendingDues: Number(dealerForm.pendingDues) });
-    setDealerForm({ name: '', firmName: '', phone: '', region: 'Central UP', pendingDues: 0, address: '' });
+    setDealerForm({ name: '', firmName: '', phone: '', region: 'Central UP', assignedSalesPerson: '', pendingDues: 0, address: '' });
     setOpenModal(null);
     showToast('Dealer added');
     loadData();
@@ -206,6 +208,11 @@ export default function AdminPanel() {
       exportValue: (u) => `${u.name} (${u.email}, ${u.phone})`,
     },
     { header: 'Role', render: (u) => <span className="uppercase font-bold text-rose-700">{u.role}</span>, exportValue: (u) => u.role.toUpperCase() },
+    {
+      header: 'Reports To',
+      render: (u) => u.reportingTo ? `${u.reportingTo.name} (${u.reportingTo.role?.toUpperCase()})` : '—',
+      exportValue: (u) => u.reportingTo ? `${u.reportingTo.name} (${u.reportingTo.role})` : '',
+    },
     { header: 'Region', accessor: 'region' },
     {
       header: 'Status',
@@ -253,6 +260,11 @@ export default function AdminPanel() {
   const dealerColumns = [
     { header: 'Firm Name', render: (d) => <span className="font-bold text-slate-800">{d.firmName}</span>, exportValue: (d) => d.firmName },
     { header: 'Contact', render: (d) => `${d.name} • ${d.phone}`, exportValue: (d) => `${d.name} (${d.phone})` },
+    {
+      header: 'Assigned Sales Person',
+      render: (d) => d.assignedSalesPerson ? <span className="font-semibold text-amber-800">{d.assignedSalesPerson.name}</span> : <span className="text-slate-400">Unassigned</span>,
+      exportValue: (d) => d.assignedSalesPerson?.name || 'Unassigned',
+    },
     { header: 'Region', accessor: 'region' },
     {
       header: 'Pending Dues (INR)',
@@ -501,7 +513,7 @@ export default function AdminPanel() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Role Panel *</label>
-              <select value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+              <select value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value, reportingTo: '' })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
                 <option value="sales">Sales Executive</option>
                 <option value="rm">Regional Manager (RM)</option>
                 <option value="agm">AGM</option>
@@ -515,6 +527,28 @@ export default function AdminPanel() {
               <input type="text" value={userForm.region} onChange={(e) => setUserForm({ ...userForm, region: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
           </div>
+          {['sales', 'rm'].includes(userForm.role) && (
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">
+                {userForm.role === 'rm' ? 'Reports To (AGM) *' : 'Reports To (Regional Manager) *'}
+              </label>
+              <select
+                required
+                value={userForm.reportingTo}
+                onChange={(e) => setUserForm({ ...userForm, reportingTo: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              >
+                <option value="">Select {userForm.role === 'rm' ? 'AGM' : 'RM'}...</option>
+                {data.users
+                  .filter((u) => u.role === (userForm.role === 'rm' ? 'agm' : 'rm'))
+                  .map((mgr) => (
+                    <option key={mgr._id} value={mgr._id}>
+                      {mgr.name} ({mgr.region})
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Create Account</button>
@@ -625,6 +659,24 @@ export default function AdminPanel() {
               <label className="block font-semibold text-slate-600 mb-1">Opening Dues (₹)</label>
               <input type="number" value={dealerForm.pendingDues} onChange={(e) => setDealerForm({ ...dealerForm, pendingDues: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Assign to Sales Executive *</label>
+            <select
+              required
+              value={dealerForm.assignedSalesPerson}
+              onChange={(e) => setDealerForm({ ...dealerForm, assignedSalesPerson: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+            >
+              <option value="">Select Sales Executive...</option>
+              {data.users
+                .filter((u) => u.role === 'sales')
+                .map((s) => (
+                  <option key={s._id} value={s._id}>
+                    {s.name} ({s.region})
+                  </option>
+                ))}
+            </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
