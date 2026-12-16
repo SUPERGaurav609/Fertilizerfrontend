@@ -6,9 +6,11 @@ import {
   UserCircle,
   KeyRound,
   ChevronRight,
+  CalendarOff,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../api/client';
+import LeaveModal from '../LeaveModal';
 
 export default function PanelLayout({
   theme,
@@ -20,6 +22,7 @@ export default function PanelLayout({
   const { user, logout, updateUser } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modalType, setModalType] = useState(null); // 'profile' | 'password'
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({
     name: user?.name || '',
     phone: user?.phone || '',
@@ -110,6 +113,15 @@ export default function PanelLayout({
       <div className="p-3 border-t border-slate-200/70 space-y-1">
         <button
           onClick={() => {
+            setLeaveOpen(true);
+            setMobileOpen(false);
+          }}
+          className={`w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-bold border ${theme.softBadge} cursor-pointer mb-1`}
+        >
+          <CalendarOff className="w-4 h-4" /> Apply Leave
+        </button>
+        <button
+          onClick={() => {
             setFeedback({ type: '', text: '' });
             setModalType('profile');
             setMobileOpen(false);
@@ -193,6 +205,13 @@ export default function PanelLayout({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                onClick={() => setLeaveOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${theme.softBadge} cursor-pointer`}
+              >
+                <CalendarOff className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Apply Leave</span>
+              </button>
               <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold ${theme.softBadge}`}>
                 <span>{user?.employeeCode || user?.role?.toUpperCase()}</span>
                 <span>•</span>
@@ -217,6 +236,9 @@ export default function PanelLayout({
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">{children}</main>
       </div>
+
+      {/* Leave Apply Modal (Available in Every Panel) */}
+      <LeaveModal open={leaveOpen} onClose={() => setLeaveOpen(false)} theme={theme} />
 
       {/* Profile / Change Password Modal */}
       {modalType && (

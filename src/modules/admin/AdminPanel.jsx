@@ -12,6 +12,8 @@ import {
   Truck,
   CheckCircle2,
   Tag,
+  CalendarOff,
+  XCircle,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -37,6 +39,7 @@ export default function AdminPanel() {
     orders: [],
     attendance: [],
   });
+  const [leaves, setLeaves] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
@@ -79,8 +82,12 @@ export default function AdminPanel() {
 
   const loadData = async () => {
     try {
-      const res = await api.get('/admin/dashboard');
+      const [res, leaveRes] = await Promise.all([
+        api.get('/admin/dashboard'),
+        api.get('/leaves/all'),
+      ]);
       setData(res.data);
+      setLeaves(leaveRes.data.leaves || []);
       if (res.data.categories.length && !prodForm.category) {
         setProdForm((p) => ({ ...p, category: res.data.categories[0]._id }));
       }
@@ -145,6 +152,15 @@ export default function AdminPanel() {
     loadData();
   };
 
+  const handleReviewLeave = async (leaveId, status) => {
+    const res = await api.post(`/leaves/${leaveId}/review`, {
+      status,
+      remarks: status === 'Approved' ? 'Approved by Main Admin' : 'Rejected by Main Admin',
+    });
+    showToast(res.data.message);
+    loadData();
+  };
+
   const filteredUsers =
     roleFilter === 'all' ? data.users : data.users.filter((u) => u.role === roleFilter);
 
@@ -153,6 +169,7 @@ export default function AdminPanel() {
     { id: 'users', label: 'Manage Teams', icon: Users, badge: data.users.length },
     { id: 'catalog', label: 'Categories & Products', icon: Package },
     { id: 'dealers', label: 'Dealers & Amounts', icon: Building2 },
+    { id: 'leaves', label: 'Leave Requests', icon: CalendarOff, badge: leaves.filter((l) => l.status === 'Pending').length },
     { id: 'reports', label: 'All Reports & Logs', icon: BarChart3 },
   ];
 
@@ -384,6 +401,73 @@ export default function AdminPanel() {
                   <Plus className="w-4 h-4" /> Add Dealer
                 </button>
               }
+            />
+          )}
+
+          {activeTab === 'leaves' && (
+            <DataTable
+              title="Team Leave Requests"
+              subtitle="Review and approve or reject leave applications from all departments."
+              data={leaves}
+              theme={theme}
+              exportFileName="Team_Leave_Requests"
+              searchPlaceholder="Search employee, role, leave type..."
+              columns={[
+                {
+                  header: 'Employee',
+                  render: (l) => (
+                    <div>
+                      <p className="font-bold text-slate-800">{l.user?.name}</p>
+                      <p className="text-[11px] text-slate-400 uppercase">{l.user?.role} • {l.user?.region}</p>
+                    </div>
+                  ),
+                  exportValue: (l) => `${l.user?.name || ''} (${l.user?.role || ''})`,
+                },
+                { header: 'Type', accessor: 'leaveType' },
+                { header: 'Dates', render: (l) => `${l.fromDate} → ${l.toDate} (${l.totalDays}d)`, exportValue: (l) => `${l.fromDate} to ${l.toDate} (${l.totalDays}d)` },
+                { header: 'Reason', accessor: 'reason' },
+                {
+                  header: 'Status',
+                  render: (l) => (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        l.status === 'Approved'
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                          : l.status === 'Rejected'
+                          ? 'bg-red-100 text-red-800 border-red-200'
+                          : 'bg-amber-100 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {l.status}
+                    </span>
+                  ),
+                  exportValue: (l) => l.status,
+                },
+                {
+                  header: 'Action',
+                  align: 'right',
+                  exportable: false,
+                  render: (l) =>
+                    l.status === 'Pending' ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleReviewLeave(l._id, 'Approved')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                        </button>
+                        <button
+                          onClick={() => handleReviewLeave(l._id, 'Rejected')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-semibold cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Reviewed</span>
+                    ),
+                },
+              ]}
             />
           )}
 
