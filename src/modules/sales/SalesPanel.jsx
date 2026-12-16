@@ -15,6 +15,7 @@ import {
   Upload,
   Gauge,
   RefreshCw,
+  Wallet,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -34,6 +35,7 @@ export default function SalesPanel() {
   const [data, setData] = useState({ stats: {}, todayAttendance: null, dealers: [], products: [], recentOrders: [] });
   const [orders, setOrders] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [collectionPlans, setCollectionPlans] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
@@ -67,6 +69,14 @@ export default function SalesPanel() {
   });
   const [returnToOrder, setReturnToOrder] = useState(false);
 
+  // Collection Plan form
+  const [planForm, setPlanForm] = useState({
+    planDate: new Date().toISOString().split('T')[0],
+    dealerId: '',
+    plannedAmount: '',
+    expectedMode: 'NEFT/RTGS',
+    salesRemarks: '',
+  });
   // Add Order form
   const [dealerId, setDealerId] = useState('');
   const [orderItems, setOrderItems] = useState([{ productId: '', quantity: 10 }]);
@@ -76,17 +86,20 @@ export default function SalesPanel() {
 
   const loadAll = async () => {
     try {
-      const [dashRes, ordRes, attRes] = await Promise.all([
+      const [dashRes, ordRes, attRes, planRes] = await Promise.all([
         api.get('/sales/dashboard'),
         api.get('/sales/orders'),
         api.get('/sales/attendance'),
+        api.get('/sales/collection-plans'),
       ]);
       setData(dashRes.data);
       setOrders(ordRes.data.orders);
       setAttendance(attRes.data.records);
+      setCollectionPlans(planRes.data.plans || []);
       if (dashRes.data.dealers.length && !dealerId) {
         setDealerId(dashRes.data.dealers[0]._id);
         setDeliveryAddress(dashRes.data.dealers[0].address || '');
+        setPlanForm((p) => ({ ...p, dealerId: dashRes.data.dealers[0]._id }));
       }
       if (dashRes.data.products.length && !orderItems[0].productId) {
         setOrderItems([{ productId: dashRes.data.products[0]._id, quantity: 20 }]);
@@ -171,6 +184,15 @@ export default function SalesPanel() {
     setReturnToOrder(false);
   };
 
+  const handleCreateCollectionPlan = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/sales/collection-plans', planForm);
+    setPlanForm({ ...planForm, plannedAmount: '', salesRemarks: '' });
+    setOpenModal(null);
+    showToast(res.data.message);
+    loadAll();
+  };
+
   const handleCreateOrder = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -200,6 +222,7 @@ export default function SalesPanel() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'attendance', label: 'Mark Attendance', icon: CalendarCheck },
+    { id: 'collection', label: 'Collection Plan', icon: Wallet, badge: collectionPlans.length },
     { id: 'orders', label: 'My Orders', icon: ClipboardList, badge: orders.length },
   ];
 
@@ -417,6 +440,52 @@ export default function SalesPanel() {
             />
           )}
 
+          {activeTab === 'collection' && (
+            <DataTable
+              title="Daily Collection Plans"
+              subtitle="Plan how much payment you will collect today; Regional Manager verifies & records actual collection."
+              data={collectionPlans}
+              theme={theme}
+              exportFileName="Sales_Collection_Plans"
+              searchPlaceholder="Search date, dealer, status..."
+              headerActions={
+                <button
+                  onClick={() => setOpenModal('collection')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                >
+                  <Plus className="w-4 h-4" /> Add Collection Plan
+                </button>
+              }
+              columns={[
+                { header: 'Plan Date', render: (p) => <span className="font-bold">{p.planDate}</span>, exportValue: (p) => p.planDate },
+                { header: 'Dealer / Party', render: (p) => <span className="font-semibold">{p.dealer?.firmName}</span>, exportValue: (p) => p.dealer?.firmName || '' },
+                { header: 'Planned (INR)', render: (p) => <span className="font-bold">{formatINR(p.plannedAmount)}</span>, exportValue: (p) => p.plannedAmount },
+                { header: 'Actual Collected (INR)', render: (p) => <span className="font-extrabold text-emerald-700">{formatINR(p.actualCollectedAmount)}</span>, exportValue: (p) => p.actualCollectedAmount || 0 },
+                { header: 'Mode', accessor: 'expectedMode' },
+                {
+                  header: 'Status',
+                  render: (p) => (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        p.status === 'Verified'
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                          : p.status === 'Partial Collected'
+                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                          : p.status === 'Not Collected'
+                          ? 'bg-red-100 text-red-800 border-red-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                  ),
+                  exportValue: (p) => p.status,
+                },
+                { header: 'RM Remarks', render: (p) => p.rmRemarks || '—', exportValue: (p) => p.rmRemarks || '' },
+              ]}
+            />
+          )}
+
           {activeTab === 'orders' && (
             <DataTable
               title="Previous Order Updates (Read-Only)"
@@ -584,6 +653,53 @@ export default function SalesPanel() {
         {photoPreviewModal && (
           <img src={photoPreviewModal.src} alt={photoPreviewModal.title} className="w-full max-h-[70vh] object-contain rounded-xl border border-slate-200" />
         )}
+      </FormModal>
+
+      {/* Modal: Add Daily Collection Plan */}
+      <FormModal open={openModal === 'collection'} onClose={() => setOpenModal(null)} title="Add Daily Collection Plan" subtitle="Set today's collection target for Regional Manager verification" theme={theme}>
+        <form onSubmit={handleCreateCollectionPlan} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Plan Date *</label>
+              <input type="date" required value={planForm.planDate} onChange={(e) => setPlanForm({ ...planForm, planDate: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Expected Payment Mode</label>
+              <select value={planForm.expectedMode} onChange={(e) => setPlanForm({ ...planForm, expectedMode: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+                <option value="NEFT/RTGS">NEFT/RTGS</option>
+                <option value="UPI">UPI</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Party / Dealer *</label>
+            <SearchableSelect
+              value={planForm.dealerId}
+              onChange={(val) => setPlanForm({ ...planForm, dealerId: val })}
+              placeholder="Select Party / Dealer"
+              searchPlaceholder="Search firm, region..."
+              options={data.dealers.map((d) => ({
+                value: d._id,
+                label: `${d.firmName} (${d.region})`,
+                sublabel: d.pendingDues > 0 ? `Pending Dues: ${formatINR(d.pendingDues)}` : d.name,
+              }))}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Planned Collection Amount (₹) *</label>
+            <input type="number" required min="1" value={planForm.plannedAmount} onChange={(e) => setPlanForm({ ...planForm, plannedAmount: e.target.value })} placeholder="e.g., 25000" className="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Notes / Remarks</label>
+            <textarea rows="2" value={planForm.salesRemarks} onChange={(e) => setPlanForm({ ...planForm, salesRemarks: e.target.value })} placeholder="Expected visit time or promise note..." className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Submit Collection Plan</button>
+          </div>
+        </form>
       </FormModal>
 
       {/* Modal: Add Today Order */}
