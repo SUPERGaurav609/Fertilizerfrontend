@@ -207,7 +207,16 @@ export default function AdminPanel() {
       ),
       exportValue: (u) => `${u.name} (${u.email}, ${u.phone})`,
     },
-    { header: 'Role', render: (u) => <span className="uppercase font-bold text-rose-700">{u.role}</span>, exportValue: (u) => u.role.toUpperCase() },
+    {
+      header: 'Role & Designation',
+      render: (u) => (
+        <div>
+          <span className="uppercase font-bold text-amber-800">{u.role}</span>
+          {u.designation && <p className="text-[11px] text-slate-500">{u.designation}</p>}
+        </div>
+      ),
+      exportValue: (u) => `${u.role.toUpperCase()}${u.designation ? ` (${u.designation})` : ''}`,
+    },
     {
       header: 'Reports To',
       render: (u) => u.reportingTo ? `${u.reportingTo.name} (${u.reportingTo.role?.toUpperCase()})` : '—',
@@ -538,12 +547,12 @@ export default function AdminPanel() {
                 onChange={(e) => setUserForm({ ...userForm, reportingTo: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2"
               >
-                <option value="">Select {userForm.role === 'rm' ? 'AGM' : 'RM'}...</option>
+                <option value="">Select {userForm.role === 'rm' ? 'AGM' : 'RM / AGM'}...</option>
                 {data.users
-                  .filter((u) => u.role === (userForm.role === 'rm' ? 'agm' : 'rm'))
+                  .filter((u) => (userForm.role === 'rm' ? u.role === 'agm' : ['rm', 'agm'].includes(u.role)))
                   .map((mgr) => (
                     <option key={mgr._id} value={mgr._id}>
-                      {mgr.name} ({mgr.region})
+                      {mgr.name} ({mgr.role.toUpperCase()} • {mgr.region})
                     </option>
                   ))}
               </select>

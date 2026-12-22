@@ -8,6 +8,8 @@ import {
   Clock,
   Send,
   Wallet,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -17,16 +19,22 @@ import StatusBadge from '../../components/StatusBadge';
 import OrderDetailModal from '../../components/OrderDetailModal';
 import DataTable from '../../components/DataTable';
 import FormModal from '../../components/FormModal';
+import SearchableSelect from '../../components/SearchableSelect';
 
 const theme = PANEL_THEMES.rm;
 
 export default function RmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [data, setData] = useState({ stats: {}, orders: [], products: [] });
+  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [] });
   const [collectionPlans, setCollectionPlans] = useState([]);
   const [verifyModal, setVerifyModal] = useState(null);
   const [verifyForm, setVerifyForm] = useState({ actualCollectedAmount: '', status: 'Verified', rmRemarks: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [dealerId, setDealerId] = useState('');
+  const [orderItems, setOrderItems] = useState([{ productId: '', quantity: 10 }]);
+  const [orderNotes, setOrderNotes] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [loading, setLoading] = useState(true);
@@ -40,6 +48,13 @@ export default function RmPanel() {
       ]);
       setData(res.data);
       setCollectionPlans(planRes.data.plans || []);
+      if (res.data.dealers?.length && !dealerId) {
+        setDealerId(res.data.dealers[0]._id);
+        setDeliveryAddress(res.data.dealers[0].address || '');
+      }
+      if (res.data.products?.length && !orderItems[0].productId) {
+        setOrderItems([{ productId: res.data.products[0]._id, quantity: 10 }]);
+      }
     } finally {
       setLoading(false);
     }
@@ -85,6 +100,20 @@ export default function RmPanel() {
     e.preventDefault();
     const res = await api.post(`/rm/collection-plans/${verifyModal._id}/verify`, verifyForm);
     setVerifyModal(null);
+    showToast(res.data.message);
+    loadData();
+  };
+
+  const handleCreateRmOrder = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/rm/orders', {
+      dealerId,
+      items: orderItems,
+      notes: orderNotes,
+      deliveryAddress,
+    });
+    setOrderModalOpen(false);
+    setOrderNotes('');
     showToast(res.data.message);
     loadData();
   };
@@ -233,9 +262,19 @@ export default function RmPanel() {
               searchPlaceholder="Search order #, dealer, sales exec..."
               emptyMessage="No orders in this queue."
               headerActions={
-                <span className={`px-3 py-1 rounded-full text-xs font-bold border ${theme.softBadge}`}>
-                  Edit Rights Enabled
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {data.dealers?.length > 0 && (
+                    <button
+                      onClick={() => setOrderModalOpen(true)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                    >
+                      <Plus className="w-4 h-4" /> Add My Order ({data.dealers.length} Distributors)
+                    </button>
+                  )}
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold border ${theme.softBadge}`}>
+                    Edit Rights Enabled
+                  </span>
+                </div>
               }
             />
           )}
@@ -298,6 +337,98 @@ export default function RmPanel() {
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setVerifyModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Verification</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={orderModalOpen} onClose={() => setOrderModalOpen(false)} title="Add Order (My Distributors)" subtitle="Submitted orders go directly to AGM for approval" theme={theme} maxWidth="max-w-2xl">
+        <form onSubmit={handleCreateRmOrder} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Select Party / Dealer</label>
+              <SearchableSelect
+                value={dealerId}
+                onChange={(val) => {
+                  setDealerId(val);
+                  const d = (data.dealers || []).find((dl) => dl._id === val);
+                  if (d) setDeliveryAddress(d.address || '');
+                }}
+                placeholder="Select Party / Dealer"
+                searchPlaceholder="Search firm, region..."
+                options={(data.dealers || []).map((d) => ({
+                  value: d._id,
+                  label: `${d.firmName} (${d.region})`,
+                  sublabel: d.name,
+                }))}
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Delivery Address</label>
+              <input type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-slate-700">Order Products</label>
+              <button
+                type="button"
+                onClick={() => setOrderItems([...orderItems, { productId: data.products[0]?._id || '', quantity: 10 }])}
+                className={`inline-flex items-center gap-1 font-bold ${theme.accentText} cursor-pointer`}
+              >
+                <Plus className="w-4 h-4" /> Add Row
+              </button>
+            </div>
+            {orderItems.map((item, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border border-slate-200/80">
+                <SearchableSelect
+                  className="col-span-8"
+                  value={item.productId}
+                  onChange={(val) => {
+                    const next = [...orderItems];
+                    next[idx].productId = val;
+                    setOrderItems(next);
+                  }}
+                  placeholder="Select Product"
+                  searchPlaceholder="Search product name..."
+                  options={(data.products || []).map((p) => ({
+                    value: p._id,
+                    label: `${p.name} (${p.packType || ''} ${p.outerBag || p.unit}) — ₹${p.unitPrice}`,
+                    sublabel: p.category?.name || p.sku,
+                  }))}
+                />
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={item.quantity}
+                  onChange={(e) => {
+                    const next = [...orderItems];
+                    next[idx].quantity = Number(e.target.value);
+                    setOrderItems(next);
+                  }}
+                  className="col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                  placeholder="Qty"
+                />
+                <button
+                  type="button"
+                  disabled={orderItems.length === 1}
+                  onClick={() => setOrderItems(orderItems.filter((_, i) => i !== idx))}
+                  className="col-span-1 text-red-500 hover:text-red-700 disabled:opacity-30 flex justify-center cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Remarks</label>
+            <textarea rows="2" value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setOrderModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Submit Order to AGM</button>
           </div>
         </form>
       </FormModal>
