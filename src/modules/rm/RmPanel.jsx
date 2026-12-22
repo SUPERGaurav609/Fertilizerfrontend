@@ -10,6 +10,7 @@ import {
   Wallet,
   Plus,
   Trash2,
+  Users,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -25,7 +26,7 @@ const theme = PANEL_THEMES.rm;
 
 export default function RmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [] });
+  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], salesTeam: [] });
   const [collectionPlans, setCollectionPlans] = useState([]);
   const [verifyModal, setVerifyModal] = useState(null);
   const [verifyForm, setVerifyForm] = useState({ actualCollectedAmount: '', status: 'Verified', rmRemarks: '' });
@@ -124,6 +125,7 @@ export default function RmPanel() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'orders', label: 'Manage Sales Orders', icon: ClipboardCheck, badge: pendingOrders.length },
+    { id: 'team', label: 'My Sales Team', icon: Users, badge: data.salesTeam?.length || 0 },
     { id: 'collection', label: 'Verify Collection Plans', icon: Wallet, badge: pendingPlansCount },
   ];
 
@@ -196,7 +198,32 @@ export default function RmPanel() {
             </div>
           )}
 
-          {activeTab === 'collection' ? (
+          {activeTab === 'team' ? (
+            <DataTable
+              title={`My Sales Team (${data.salesTeam?.length || 0})`}
+              subtitle="Sales Officers / ASMs / Trainees reporting to you and their assigned distributor counts"
+              data={data.salesTeam || []}
+              theme={theme}
+              exportFileName="RM_Sales_Team"
+              searchPlaceholder="Search name, designation, email..."
+              columns={[
+                {
+                  header: 'Sales Person',
+                  render: (s) => (
+                    <div>
+                      <p className="font-bold text-slate-800">{s.name}</p>
+                      <p className="text-[11px] text-slate-400">{s.email}</p>
+                    </div>
+                  ),
+                  exportValue: (s) => `${s.name} (${s.email})`,
+                },
+                { header: 'Designation', accessor: 'designation' },
+                { header: 'Region', accessor: 'region' },
+                { header: 'Assigned Distributors', render: (s) => <span className="font-bold text-amber-800">{s.distributorCount}</span>, exportValue: (s) => s.distributorCount },
+                { header: 'Party Dues (INR)', render: (s) => formatINR(s.pendingDues), exportValue: (s) => s.pendingDues || 0 },
+              ]}
+            />
+          ) : activeTab === 'collection' ? (
             <DataTable
               title="Verify Sales Executive Collection Plans"
               subtitle="Verify daily collection targets and enter the actual amount collected."

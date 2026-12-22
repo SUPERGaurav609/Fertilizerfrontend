@@ -16,6 +16,7 @@ import {
   Gauge,
   RefreshCw,
   Wallet,
+  Building2,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -221,9 +222,36 @@ export default function SalesPanel() {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'distributors', label: 'My Distributors', icon: Building2, badge: data.dealers?.length || 0 },
     { id: 'attendance', label: 'Mark Attendance', icon: CalendarCheck },
     { id: 'collection', label: 'Collection Plan', icon: Wallet, badge: collectionPlans.length },
     { id: 'orders', label: 'My Orders', icon: ClipboardList, badge: orders.length },
+  ];
+
+  const dealerColumns = [
+    {
+      header: 'Distributor / Firm',
+      render: (d) => (
+        <div>
+          <p className="font-bold text-slate-800">{d.firmName}</p>
+          <p className="text-[11px] text-slate-400">{d.name}</p>
+        </div>
+      ),
+      exportValue: (d) => `${d.firmName} (${d.name})`,
+    },
+    { header: 'Mobile', accessor: 'phone' },
+    { header: 'Region', accessor: 'region' },
+    { header: 'Address', render: (d) => <span className="text-slate-600 line-clamp-2 max-w-xs">{d.address || '—'}</span>, exportValue: (d) => d.address || '' },
+    {
+      header: 'Pending Dues (INR)',
+      align: 'right',
+      render: (d) => (
+        <span className={`font-extrabold ${d.pendingDues > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+          {formatINR(d.pendingDues)}
+        </span>
+      ),
+      exportValue: (d) => d.pendingDues || 0,
+    },
   ];
 
   const orderColumns = [
@@ -401,6 +429,27 @@ export default function SalesPanel() {
               </div>
 
               <DataTable
+                title={`My Assigned Distributors (${data.dealers?.length || 0})`}
+                subtitle="Distributors mapped to your login for order booking and payment collection"
+                columns={dealerColumns}
+                data={data.dealers || []}
+                theme={theme}
+                exportFileName="My_Assigned_Distributors"
+                searchPlaceholder="Search firm, owner, mobile, address..."
+                headerActions={
+                  <button
+                    onClick={() => {
+                      setReturnToOrder(false);
+                      setOpenModal('dealer');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Add Party / Dealer
+                  </button>
+                }
+              />
+
+              <DataTable
                 title="My Orders & Status Updates"
                 subtitle="Track approval, dues hold, invoicing, and factory dispatch slips"
                 columns={orderColumns}
@@ -418,6 +467,29 @@ export default function SalesPanel() {
                 }
               />
             </>
+          )}
+
+          {activeTab === 'distributors' && (
+            <DataTable
+              title={`My Assigned Distributors (${data.dealers?.length || 0})`}
+              subtitle="Only distributors assigned to you are visible here"
+              columns={dealerColumns}
+              data={data.dealers || []}
+              theme={theme}
+              exportFileName="My_Assigned_Distributors"
+              searchPlaceholder="Search firm, owner, mobile, address..."
+              headerActions={
+                <button
+                  onClick={() => {
+                    setReturnToOrder(false);
+                    setOpenModal('dealer');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                >
+                  <Plus className="w-4 h-4" /> Add Party / Dealer
+                </button>
+              }
+            />
           )}
 
           {activeTab === 'attendance' && (
