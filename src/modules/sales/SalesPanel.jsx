@@ -60,17 +60,6 @@ export default function SalesPanel() {
   const [attError, setAttError] = useState('');
   const [photoPreviewModal, setPhotoPreviewModal] = useState(null);
 
-  // Add Dealer form
-  const [dealerForm, setDealerForm] = useState({
-    firmName: '',
-    name: '',
-    phone: '',
-    gstNumber: '',
-    region: '',
-    address: '',
-  });
-  const [returnToOrder, setReturnToOrder] = useState(false);
-
   // Collection Plan form
   const [planForm, setPlanForm] = useState({
     planDate: new Date().toISOString().split('T')[0],
@@ -908,44 +897,6 @@ export default function SalesPanel() {
                 {submitting ? 'Submitting...' : 'Submit Order'}
               </button>
             </div>
-          </div>
-        </form>
-      </FormModal>
-
-      {/* Modal: Add Party / Dealer */}
-      <FormModal open={openModal === 'dealer'} onClose={() => { setOpenModal(returnToOrder ? 'order' : null); setReturnToOrder(false); }} title="Add New Party / Dealer" subtitle="Onboard a new dealer directly from the Sales Executive panel" theme={theme}>
-        <form onSubmit={handleAddDealer} className="space-y-3 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Firm / Shop Name *</label>
-            <input type="text" required value={dealerForm.firmName} onChange={(e) => setDealerForm({ ...dealerForm, firmName: e.target.value })} placeholder="e.g., Kisan Agro Center" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Owner Name *</label>
-              <input type="text" required value={dealerForm.name} onChange={(e) => setDealerForm({ ...dealerForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Phone *</label>
-              <input type="text" required value={dealerForm.phone} onChange={(e) => setDealerForm({ ...dealerForm, phone: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">GST Number</label>
-              <input type="text" value={dealerForm.gstNumber} onChange={(e) => setDealerForm({ ...dealerForm, gstNumber: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Region / Area</label>
-              <input type="text" value={dealerForm.region} onChange={(e) => setDealerForm({ ...dealerForm, region: e.target.value })} placeholder="e.g., Lucknow North" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-            </div>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Delivery Address</label>
-            <input type="text" value={dealerForm.address} onChange={(e) => setDealerForm({ ...dealerForm, address: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => { setOpenModal(returnToOrder ? 'order' : null); setReturnToOrder(false); }} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Party / Dealer</button>
           </div>
         </form>
       </FormModal>
