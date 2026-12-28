@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Wallet,
   Building2,
+  Truck,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -42,7 +43,7 @@ export default function SalesPanel() {
   const [toast, setToast] = useState('');
 
   // Modal states
-  const [openModal, setOpenModal] = useState(null); // 'attendance' | 'order' | 'dealer'
+  const [openModal, setOpenModal] = useState(null); // 'attendance' | 'order' | 'collection' | 'dealer'
 
   // Attendance form (Punch-In / Punch-Out with GPS & Meter Reading)
   const [attForm, setAttForm] = useState({
@@ -172,19 +173,6 @@ export default function SalesPanel() {
     }
   };
 
-  const handleAddDealer = async (e) => {
-    e.preventDefault();
-    const res = await api.post('/sales/dealers', dealerForm);
-    const created = res.data.dealer;
-    setDealerForm({ firmName: '', name: '', phone: '', gstNumber: '', region: '', address: '' });
-    await loadAll();
-    setDealerId(created._id);
-    setDeliveryAddress(created.address || '');
-    showToast(res.data.message);
-    setOpenModal(returnToOrder ? 'order' : null);
-    setReturnToOrder(false);
-  };
-
   const handleCreateCollectionPlan = async (e) => {
     e.preventDefault();
     const res = await api.post('/sales/collection-plans', planForm);
@@ -219,6 +207,10 @@ export default function SalesPanel() {
     const base = p.unitPrice * (Number(item.quantity) || 0);
     return sum + base + (base * (p.gstPercent || 5)) / 100;
   }, 0);
+
+  // Dispatched orders for Flash Report
+  const dispatchedOrders = orders.filter((o) => ['partially_dispatched', 'dispatched'].includes(o.status));
+  const selectedDealerObj = (data.dealers || []).find((d) => d._id === dealerId);
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -411,15 +403,6 @@ export default function SalesPanel() {
                     {data.todayAttendance ? 'Punch Out (End Meter)' : 'Punch In (Start Meter)'}
                   </button>
                   <button
-                    onClick={() => {
-                      setReturnToOrder(false);
-                      setOpenModal('dealer');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" /> Add Party / Dealer
-                  </button>
-                  <button
                     onClick={() => setOpenModal('order')}
                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                   >
@@ -428,25 +411,47 @@ export default function SalesPanel() {
                 </div>
               </div>
 
+              {/* Dispatch Flash Report */}
+              {dispatchedOrders.length > 0 && (
+                <div className="bg-teal-50/90 rounded-2xl border border-teal-200 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                      <Truck className="w-4 h-4 text-teal-700" /> Flash Report — Dispatched Orders ({dispatchedOrders.length})
+                    </h3>
+                    <span className="text-[11px] font-semibold text-teal-700">Live from Factory</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {dispatchedOrders.slice(0, 4).map((o) => {
+                      const latestSlip = o.dispatchSlips?.[o.dispatchSlips.length - 1];
+                      return (
+                        <div key={o._id} className="bg-white rounded-xl border border-teal-200/80 p-3 text-xs flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{o.orderNumber} • {o.dealer?.firmName}</p>
+                            <p className="text-[11px] text-teal-800 mt-0.5">
+                              {latestSlip ? `Vehicle: ${latestSlip.vehicleNumber} • Driver: ${latestSlip.driverName} • ${latestSlip.dispatchedQty} Units` : o.status}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => setSelectedOrder(o)}
+                            className="px-2.5 py-1 rounded-lg bg-teal-100 text-teal-800 font-bold text-[11px] shrink-0 cursor-pointer"
+                          >
+                            View
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <DataTable
                 title={`My Assigned Distributors (${data.dealers?.length || 0})`}
-                subtitle="Distributors mapped to your login for order booking and payment collection"
+                subtitle="Distributors mapped to your login by Admin for order booking and payment collection"
                 columns={dealerColumns}
                 data={data.dealers || []}
                 theme={theme}
                 exportFileName="My_Assigned_Distributors"
                 searchPlaceholder="Search firm, owner, mobile, address..."
-                headerActions={
-                  <button
-                    onClick={() => {
-                      setReturnToOrder(false);
-                      setOpenModal('dealer');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" /> Add Party / Dealer
-                  </button>
-                }
               />
 
               <DataTable
@@ -472,23 +477,12 @@ export default function SalesPanel() {
           {activeTab === 'distributors' && (
             <DataTable
               title={`My Assigned Distributors (${data.dealers?.length || 0})`}
-              subtitle="Only distributors assigned to you are visible here"
+              subtitle="Only distributors assigned to you by Admin are visible here"
               columns={dealerColumns}
               data={data.dealers || []}
               theme={theme}
               exportFileName="My_Assigned_Distributors"
               searchPlaceholder="Search firm, owner, mobile, address..."
-              headerActions={
-                <button
-                  onClick={() => {
-                    setReturnToOrder(false);
-                    setOpenModal('dealer');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
-                >
-                  <Plus className="w-4 h-4" /> Add Party / Dealer
-                </button>
-              }
             />
           )}
 
@@ -668,6 +662,27 @@ export default function SalesPanel() {
           </div>
 
           {/* Camera Click OR Upload Meter Photo */}
+          {selectedDealerObj && (
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+              <div>
+                <p className="text-[11px] text-slate-500">Credit Limit (Accounts)</p>
+                <p className="font-extrabold text-slate-900">{formatINR(selectedDealerObj.creditLimit || 0)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Pending Dues</p>
+                <p className={`font-extrabold ${selectedDealerObj.pendingDues > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                  {formatINR(selectedDealerObj.pendingDues || 0)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Available Credit</p>
+                <p className="font-extrabold text-amber-800">
+                  {formatINR(Math.max(0, (selectedDealerObj.creditLimit || 0) - (selectedDealerObj.pendingDues || 0)))}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <label className="block font-semibold text-slate-600">
               {data.todayAttendance ? 'End Meter Photo (Camera or Upload) *' : 'Start Meter Photo (Camera or Upload) *'}
@@ -779,19 +794,7 @@ export default function SalesPanel() {
         <form onSubmit={handleCreateOrder} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-slate-600">Select Party / Dealer</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReturnToOrder(true);
-                    setOpenModal('dealer');
-                  }}
-                  className={`text-[11px] font-bold ${theme.accentText} hover:underline cursor-pointer`}
-                >
-                  + New Party
-                </button>
-              </div>
+              <label className="block font-semibold text-slate-600 mb-1">Select Party / Dealer</label>
               <SearchableSelect
                 value={dealerId}
                 onChange={(val) => {
@@ -813,6 +816,27 @@ export default function SalesPanel() {
               <input type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
           </div>
+
+          {selectedDealerObj && (
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+              <div>
+                <p className="text-[11px] text-slate-500">Credit Limit (Accounts)</p>
+                <p className="font-extrabold text-slate-900">{formatINR(selectedDealerObj.creditLimit || 0)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Pending Dues</p>
+                <p className={`font-extrabold ${selectedDealerObj.pendingDues > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                  {formatINR(selectedDealerObj.pendingDues || 0)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Available Credit</p>
+                <p className="font-extrabold text-amber-800">
+                  {formatINR(Math.max(0, (selectedDealerObj.creditLimit || 0) - (selectedDealerObj.pendingDues || 0)))}
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">

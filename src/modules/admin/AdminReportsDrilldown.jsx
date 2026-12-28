@@ -8,10 +8,7 @@ import {
   ClipboardList,
   CalendarCheck,
   Eye,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
+  Wallet,
 } from 'lucide-react';
 import { formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
 import StatusBadge from '../../components/StatusBadge';
@@ -156,6 +153,7 @@ export default function AdminReportsDrilldown({ data, theme, onInspectOrder }) {
 
   const reportTabs = [
     { id: 'pipeline', label: 'Order Stage Drill-Down', icon: ClipboardList },
+    { id: 'collection', label: 'Collection Plans Report', icon: Wallet },
     { id: 'sales_exec', label: 'Sales Executive Performance', icon: Users },
     { id: 'dealer', label: 'Dealer & Dues Breakdown', icon: Building2 },
     { id: 'product', label: 'Product Sales Breakdown', icon: Package },
@@ -486,6 +484,28 @@ export default function AdminReportsDrilldown({ data, theme, onInspectOrder }) {
           theme={theme}
           exportFileName="Admin_Attendance_Report"
           searchPlaceholder="Search executive, location, date..."
+        />
+      )}
+
+      {/* VIEW 6: Collection Plans Report */}
+      {reportView === 'collection' && (
+        <DataTable
+          title={`All Daily Collection Plans (${(data.collectionPlans || []).length})`}
+          subtitle="Download Excel / PDF of all Sales & RM collection plans at any point in time"
+          data={data.collectionPlans || []}
+          theme={theme}
+          exportFileName="Admin_Collection_Plans_Report"
+          searchPlaceholder="Search sales person, dealer, date, status..."
+          columns={[
+            { header: 'Plan Date', render: (p) => <span className="font-bold">{p.planDate}</span>, exportValue: (p) => p.planDate },
+            { header: 'Sales / RM', render: (p) => p.salesPerson?.name || '—', exportValue: (p) => p.salesPerson?.name || '' },
+            { header: 'Dealer', render: (p) => p.dealer?.firmName || '—', exportValue: (p) => p.dealer?.firmName || '' },
+            { header: 'Planned (INR)', render: (p) => <span className="font-bold">{formatINR(p.plannedAmount)}</span>, exportValue: (p) => p.plannedAmount },
+            { header: 'Collected (INR)', render: (p) => <span className="font-extrabold text-emerald-700">{formatINR(p.actualCollectedAmount)}</span>, exportValue: (p) => p.actualCollectedAmount || 0 },
+            { header: 'Mode', accessor: 'expectedMode' },
+            { header: 'Status', accessor: 'status' },
+            { header: 'RM Remarks', render: (p) => p.rmRemarks || '—', exportValue: (p) => p.rmRemarks || '' },
+          ]}
         />
       )}
     </div>

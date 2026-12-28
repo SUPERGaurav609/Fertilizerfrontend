@@ -11,6 +11,7 @@ import {
   Plus,
   Trash2,
   Users,
+  CalendarCheck,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -28,6 +29,11 @@ export default function RmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], salesTeam: [] });
   const [collectionPlans, setCollectionPlans] = useState([]);
+  const [teamAttendance, setTeamAttendance] = useState([]);
+  const [teamLeaves, setTeamLeaves] = useState([]);
+  const [myAttendance, setMyAttendance] = useState([]);
+  const [attEditModal, setAttEditModal] = useState(null);
+  const [attEditForm, setAttEditForm] = useState({ status: 'Present', notes: '' });
   const [verifyModal, setVerifyModal] = useState(null);
   const [verifyForm, setVerifyForm] = useState({ actualCollectedAmount: '', status: 'Verified', rmRemarks: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -43,12 +49,18 @@ export default function RmPanel() {
 
   const loadData = async () => {
     try {
-      const [res, planRes] = await Promise.all([
+      const [res, planRes, attRes, leaveRes, myAttRes] = await Promise.all([
         api.get('/rm/dashboard'),
         api.get('/rm/collection-plans'),
+        api.get('/rm/team-attendance'),
+        api.get('/rm/team-leaves'),
+        api.get('/rm/my-attendance'),
       ]);
       setData(res.data);
       setCollectionPlans(planRes.data.plans || []);
+      setTeamAttendance(attRes.data.records || []);
+      setTeamLeaves(leaveRes.data.leaves || []);
+      setMyAttendance(myAttRes.data.records || []);
       if (res.data.dealers?.length && !dealerId) {
         setDealerId(res.data.dealers[0]._id);
         setDeliveryAddress(res.data.dealers[0].address || '');
@@ -119,13 +131,35 @@ export default function RmPanel() {
     loadData();
   };
 
+  const handleRmPunch = async () => {
+    const res = await api.post('/rm/my-attendance', { status: 'Present' });
+    showToast(res.data.message);
+    loadData();
+  };
+
+  const handleUpdateTeamAttendance = async (e) => {
+    e.preventDefault();
+    const res = await api.put(`/rm/team-attendance/${attEditModal._id}`, attEditForm);
+    setAttEditModal(null);
+    showToast(res.data.message);
+    loadData();
+  };
+
+  const handleReviewTeamLeave = async (id, status) => {
+    const res = await api.post(`/rm/team-leaves/${id}/review`, { status });
+    showToast(res.data.message);
+    loadData();
+  };
+
   const pendingOrders = data.orders.filter((o) => o.status === 'pending_rm');
   const pendingPlansCount = collectionPlans.filter((p) => p.status === 'Pending Verification').length;
+  const pendingLeavesCount = teamLeaves.filter((l) => l.status === 'Pending').length;
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'orders', label: 'Manage Sales Orders', icon: ClipboardCheck, badge: pendingOrders.length },
     { id: 'team', label: 'My Sales Team', icon: Users, badge: data.salesTeam?.length || 0 },
+    { id: 'attendance', label: 'Team Attendance & Leaves', icon: CalendarCheck, badge: pendingLeavesCount },
     { id: 'collection', label: 'Verify Collection Plans', icon: Wallet, badge: pendingPlansCount },
   ];
 
@@ -198,7 +232,82 @@ export default function RmPanel() {
             </div>
           )}
 
-          {activeTab === 'team' ? (
+          {activeTab === 'attendance' ? (
+            <div className="space-y-6">
+              <div className={`bg-white/95 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${theme.cardBorder}`}>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">RM Attendance (Reported to AGM)</h3>
+                  <p className="text-xs text-slate-500">Today's status: {myAttendance[0]?.date === new Date().toISOString().split('T')[0] ? 'Marked' : 'Pending'}</p>
+                </div>
+                <button
+                  onClick={handleRmPunch}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                >
+                  Mark RM Punch-In / Out
+                </button>
+              </div>
+
+              <DataTable
+                title="Sales Team Attendance (Modifiable by RM)"
+                data={teamAttendance}
+                theme={theme}
+                exportFileName="RM_Team_Attendance"
+                searchPlaceholder="Search sales person, date, location..."
+                columns={[
+                  { header: 'Date', render: (a) => <span className="font-bold">{a.date}</span>, exportValue: (a) => a.date },
+                  { header: 'Sales Person', render: (a) => a.user?.name || '—', exportValue: (a) => a.user?.name || '' },
+                  { header: 'Status', accessor: 'status' },
+                  { header: 'Distance', render: (a) => `${a.distanceKm || 0} km`, exportValue: (a) => `${a.distanceKm || 0} km` },
+                  { header: 'Location', accessor: 'location' },
+                  {
+                    header: 'Action',
+                    align: 'right',
+                    exportable: false,
+                    render: (a) => (
+                      <button
+                        onClick={() => {
+                          setAttEditModal(a);
+                          setAttEditForm({ status: a.status, notes: a.notes || '' });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                      >
+                        Modify
+                      </button>
+                    ),
+                  },
+                ]}
+              />
+
+              <DataTable
+                title="Sales Team Leave Requests"
+                data={teamLeaves}
+                theme={theme}
+                exportFileName="RM_Team_Leaves"
+                searchPlaceholder="Search sales person, reason..."
+                columns={[
+                  { header: 'Sales Person', render: (l) => l.user?.name || '—', exportValue: (l) => l.user?.name || '' },
+                  { header: 'Type', accessor: 'leaveType' },
+                  { header: 'Dates', render: (l) => `${l.fromDate} → ${l.toDate} (${l.totalDays}d)`, exportValue: (l) => `${l.fromDate} to ${l.toDate}` },
+                  { header: 'Reason', accessor: 'reason' },
+                  { header: 'Status', accessor: 'status' },
+                  {
+                    header: 'Action',
+                    align: 'right',
+                    exportable: false,
+                    render: (l) =>
+                      l.status === 'Pending' ? (
+                        <div className="inline-flex gap-1.5">
+                          <button onClick={() => handleReviewTeamLeave(l._id, 'Approved')} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer">Approve</button>
+                          <button onClick={() => handleReviewTeamLeave(l._id, 'Rejected')} className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 font-semibold cursor-pointer">Reject</button>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Reviewed</span>
+                      ),
+                  },
+                ]}
+              />
+            </div>
+          ) : activeTab === 'team' ? (
             <DataTable
               title={`My Sales Team (${data.salesTeam?.length || 0})`}
               subtitle="Sales Officers / ASMs / Trainees reporting to you and their assigned distributor counts"
@@ -364,6 +473,27 @@ export default function RmPanel() {
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setVerifyModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Verification</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={!!attEditModal} onClose={() => setAttEditModal(null)} title={`Modify Attendance — ${attEditModal?.user?.name || ''}`} theme={theme} maxWidth="max-w-sm">
+        <form onSubmit={handleUpdateTeamAttendance} className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Status</label>
+            <select value={attEditForm.status} onChange={(e) => setAttEditForm({ ...attEditForm, status: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2">
+              <option value="Present">Present</option>
+              <option value="Field Tour">Field Tour</option>
+              <option value="Half Day">Half Day</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Remarks</label>
+            <textarea rows="2" value={attEditForm.notes} onChange={(e) => setAttEditForm({ ...attEditForm, notes: e.target.value })} className="w-full rounded-xl border border-slate-300 p-2.5" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setAttEditModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} cursor-pointer`}>Save</button>
           </div>
         </form>
       </FormModal>

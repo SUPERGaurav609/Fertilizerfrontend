@@ -14,6 +14,7 @@ import {
   Tag,
   CalendarOff,
   XCircle,
+  Trash2,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -38,6 +39,7 @@ export default function AdminPanel() {
     dealers: [],
     orders: [],
     attendance: [],
+    collectionPlans: [],
   });
   const [leaves, setLeaves] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -119,6 +121,20 @@ export default function AdminPanel() {
   const handleToggleUser = async (u) => {
     await api.put(`/admin/users/${u._id}`, { isActive: !u.isActive });
     showToast(`${u.name} ${!u.isActive ? 'activated' : 'deactivated'}`);
+    loadData();
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Remove employee "${u.name}" permanently?`)) return;
+    await api.delete(`/admin/users/${u._id}`);
+    showToast(`Employee ${u.name} removed`);
+    loadData();
+  };
+
+  const handleDeleteDealer = async (d) => {
+    if (!window.confirm(`Delete distributor "${d.firmName}" permanently?`)) return;
+    await api.delete(`/admin/dealers/${d._id}`);
+    showToast(`Distributor ${d.firmName} deleted`);
     loadData();
   };
 
@@ -237,12 +253,23 @@ export default function AdminPanel() {
       align: 'right',
       exportable: false,
       render: (u) => (
-        <button
-          onClick={() => handleToggleUser(u)}
-          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold cursor-pointer"
-        >
-          {u.isActive ? 'Deactivate' : 'Activate'}
-        </button>
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            onClick={() => handleToggleUser(u)}
+            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold cursor-pointer"
+          >
+            {u.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+          {u.role !== 'admin' && (
+            <button
+              onClick={() => handleDeleteUser(u)}
+              className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+              title="Remove Employee"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       ),
     },
   ];
@@ -284,6 +311,20 @@ export default function AdminPanel() {
         </span>
       ),
       exportValue: (d) => d.pendingDues || 0,
+    },
+    {
+      header: 'Action',
+      align: 'right',
+      exportable: false,
+      render: (d) => (
+        <button
+          onClick={() => handleDeleteDealer(d)}
+          className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+          title="Delete Distributor"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      ),
     },
   ];
 

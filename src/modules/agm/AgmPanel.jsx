@@ -8,6 +8,9 @@ import {
   Clock,
   ArrowRightCircle,
   Users,
+  CalendarCheck,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -17,12 +20,19 @@ import StatusBadge from '../../components/StatusBadge';
 import OrderDetailModal from '../../components/OrderDetailModal';
 import DataTable from '../../components/DataTable';
 import FormModal from '../../components/FormModal';
+import SearchableSelect from '../../components/SearchableSelect';
 
 const theme = PANEL_THEMES.agm;
 
 export default function AgmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [data, setData] = useState({ stats: {}, orders: [], products: [], rms: [], salesTeam: [] });
+  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], rms: [], salesTeam: [] });
+  const [teamAttendance, setTeamAttendance] = useState([]);
+  const [teamLeaves, setTeamLeaves] = useState([]);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [dealerId, setDealerId] = useState('');
+  const [orderItems, setOrderItems] = useState([{ productId: '', quantity: 10 }]);
+  const [orderNotes, setOrderNotes] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -31,8 +41,16 @@ export default function AgmPanel() {
 
   const loadData = async () => {
     try {
-      const res = await api.get('/agm/dashboard');
+      const [res, attRes, leaveRes] = await Promise.all([
+        api.get('/agm/dashboard'),
+        api.get('/agm/team-attendance'),
+        api.get('/agm/team-leaves'),
+      ]);
       setData(res.data);
+      setTeamAttendance(attRes.data.records || []);
+      setTeamLeaves(leaveRes.data.leaves || []);
+      if (res.data.dealers?.length && !dealerId) setDealerId(res.data.dealers[0]._id);
+      if (res.data.products?.length && !orderItems[0].productId) setOrderItems([{ productId: res.data.products[0]._id, quantity: 10 }]);
     } finally {
       setLoading(false);
     }
@@ -74,11 +92,27 @@ export default function AgmPanel() {
     loadData();
   };
 
+  const handleCreateAgmOrder = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/agm/orders', { dealerId, items: orderItems, notes: orderNotes });
+    setOrderModalOpen(false);
+    setOrderNotes('');
+    showToast(res.data.message);
+    loadData();
+  };
+
+  const handleReviewLeave = async (id, status) => {
+    const res = await api.post(`/agm/team-leaves/${id}/review`, { status });
+    showToast(res.data.message);
+    loadData();
+  };
+
   const awaitingOrders = data.orders.filter((o) => o.status === 'forwarded_agm');
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'team', label: 'RMs & Sales Team', icon: Users, badge: data.salesTeam?.length || 0 },
+    { id: 'attendance', label: 'RM Attendance & Leaves', icon: CalendarCheck, badge: teamLeaves.filter((l) => l.status === 'Pending').length },
     { id: 'orders', label: 'Manage Forwarded Orders', icon: ShieldCheck, badge: awaitingOrders.length },
   ];
 
@@ -215,7 +249,55 @@ export default function AgmPanel() {
             </div>
           )}
 
-          {activeTab !== 'team' && (
+          {activeTab === 'attendance' && (
+            <div className="space-y-5">
+              <DataTable
+                title="RM & Direct Team Attendance"
+                data={teamAttendance}
+                theme={theme}
+                exportFileName="AGM_Team_Attendance"
+                searchPlaceholder="Search RM, region, date..."
+                columns={[
+                  { header: 'Date', render: (a) => <span className="font-bold">{a.date}</span>, exportValue: (a) => a.date },
+                  { header: 'Member', render: (a) => `${a.user?.name || '—'} (${a.user?.role?.toUpperCase() || ''})`, exportValue: (a) => a.user?.name || '' },
+                  { header: 'Region', render: (a) => a.user?.region || '—', exportValue: (a) => a.user?.region || '' },
+                  { header: 'Status', accessor: 'status' },
+                  { header: 'Location', accessor: 'location' },
+                ]}
+              />
+
+              <DataTable
+                title="RM & Direct Team Leave Requests"
+                data={teamLeaves}
+                theme={theme}
+                exportFileName="AGM_Team_Leaves"
+                searchPlaceholder="Search RM, reason..."
+                columns={[
+                  { header: 'Member', render: (l) => l.user?.name || '—', exportValue: (l) => l.user?.name || '' },
+                  { header: 'Type', accessor: 'leaveType' },
+                  { header: 'Dates', render: (l) => `${l.fromDate} → ${l.toDate} (${l.totalDays}d)`, exportValue: (l) => `${l.fromDate} to ${l.toDate}` },
+                  { header: 'Reason', accessor: 'reason' },
+                  { header: 'Status', accessor: 'status' },
+                  {
+                    header: 'Action',
+                    align: 'right',
+                    exportable: false,
+                    render: (l) =>
+                      l.status === 'Pending' ? (
+                        <div className="inline-flex gap-1.5">
+                          <button onClick={() => handleReviewLeave(l._id, 'Approved')} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer">Approve</button>
+                          <button onClick={() => handleReviewLeave(l._id, 'Rejected')} className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 font-semibold cursor-pointer">Reject</button>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Reviewed</span>
+                      ),
+                  },
+                ]}
+              />
+            </div>
+          )}
+
+          {activeTab !== 'team' && activeTab !== 'attendance' && (
             <DataTable
               title={activeTab === 'dashboard' ? 'Orders Awaiting AGM Approval' : 'All Forwarded Orders'}
               subtitle="AGM has full editing rights before passing orders to the Account Team."
@@ -226,9 +308,19 @@ export default function AgmPanel() {
               searchPlaceholder="Search order #, dealer, RM..."
               emptyMessage="No orders awaiting AGM action."
               headerActions={
-                <span className={`px-3 py-1 rounded-full text-xs font-bold border ${theme.softBadge}`}>
-                  Edit Rights Enabled
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {data.dealers?.length > 0 && (
+                    <button
+                      onClick={() => setOrderModalOpen(true)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+                    >
+                      <Plus className="w-4 h-4" /> + Add Self-Approved Order
+                    </button>
+                  )}
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold border ${theme.softBadge}`}>
+                    Edit Rights Enabled
+                  </span>
+                </div>
               }
             />
           )}
@@ -245,6 +337,50 @@ export default function AgmPanel() {
           theme={theme}
         />
       )}
+
+      <FormModal open={orderModalOpen} onClose={() => setOrderModalOpen(false)} title="Add Self-Approved Order (AGM)" subtitle="Sent directly to Account Team for credit check & billing" theme={theme} maxWidth="max-w-2xl">
+        <form onSubmit={handleCreateAgmOrder} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Select Party / Dealer</label>
+            <SearchableSelect
+              value={dealerId}
+              onChange={setDealerId}
+              placeholder="Select Party / Dealer"
+              searchPlaceholder="Search firm..."
+              options={(data.dealers || []).map((d) => ({ value: d._id, label: `${d.firmName} (${d.region})`, sublabel: d.name }))}
+            />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-slate-700">Order Products</label>
+              <button type="button" onClick={() => setOrderItems([...orderItems, { productId: data.products[0]?._id || '', quantity: 10 }])} className={`inline-flex items-center gap-1 font-bold ${theme.accentText} cursor-pointer`}>
+                <Plus className="w-4 h-4" /> Add Row
+              </button>
+            </div>
+            {orderItems.map((item, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border border-slate-200/80">
+                <SearchableSelect
+                  className="col-span-8"
+                  value={item.productId}
+                  onChange={(val) => {
+                    const next = [...orderItems];
+                    next[idx].productId = val;
+                    setOrderItems(next);
+                  }}
+                  options={(data.products || []).map((p) => ({ value: p._id, label: `${p.name} (${p.packType || ''} ${p.outerBag || p.unit}) — ₹${p.unitPrice}` }))}
+                />
+                <input type="number" min="1" required value={item.quantity} onChange={(e) => { const next = [...orderItems]; next[idx].quantity = Number(e.target.value); setOrderItems(next); }} className="col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-2" />
+                <button type="button" disabled={orderItems.length === 1} onClick={() => setOrderItems(orderItems.filter((_, i) => i !== idx))} className="col-span-1 text-red-500 flex justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+          <textarea rows="2" value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} placeholder="Order notes..." className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOrderModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} cursor-pointer`}>Self-Approve & Send to Accounts</button>
+          </div>
+        </form>
+      </FormModal>
 
       <FormModal open={!!rejectModal} onClose={() => setRejectModal(null)} title={`Reject Order ${rejectModal?.orderNumber || ''}`} subtitle="Provide a reason for rejecting this order" theme={theme} maxWidth="max-w-md">
         <form onSubmit={handleReject} className="space-y-4 text-xs">

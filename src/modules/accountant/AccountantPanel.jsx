@@ -27,6 +27,10 @@ export default function AccountantPanel() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [payModal, setPayModal] = useState(null);
   const [payForm, setPayForm] = useState({ amount: '', mode: 'NEFT/RTGS', reference: '', note: '' });
+  const [limitModal, setLimitModal] = useState(null);
+  const [limitValue, setLimitValue] = useState('');
+  const [stopModal, setStopModal] = useState(null);
+  const [stopReason, setStopReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ type: '', text: '' });
 
@@ -78,6 +82,31 @@ export default function AccountantPanel() {
       loadData();
     } catch (err) {
       showToast(err.response?.data?.message || 'Payment failed', 'error');
+    }
+  };
+
+  const handleUpdateCreditLimit = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.put(`/accountant/dealers/${limitModal._id}/credit-limit`, { creditLimit: limitValue });
+      showToast(res.data.message);
+      setLimitModal(null);
+      loadData();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to update credit limit', 'error');
+    }
+  };
+
+  const handleStopOrder = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.post(`/accountant/orders/${stopModal._id}/stop-order`, { reason: stopReason });
+      showToast(res.data.message);
+      setStopModal(null);
+      setStopReason('');
+      loadData();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to stop order', 'error');
     }
   };
 
@@ -150,6 +179,17 @@ export default function AccountantPanel() {
                 <FileText className="w-3.5 h-3.5" /> Accept & Generate Bill
               </button>
             )}
+            {canAct && (
+              <button
+                onClick={() => {
+                  setStopModal(ord);
+                  setStopReason('');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-semibold cursor-pointer"
+              >
+                Stop Order
+              </button>
+            )}
           </div>
         );
       },
@@ -183,15 +223,26 @@ export default function AccountantPanel() {
       align: 'right',
       exportable: false,
       render: (d) => (
-        <button
-          onClick={() => {
-            setPayModal(d);
-            setPayForm({ amount: d.pendingDues || '', mode: 'NEFT/RTGS', reference: '', note: '' });
-          }}
-          className={`px-3 py-1.5 rounded-lg text-white font-semibold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
-        >
-          Record Payment
-        </button>
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setLimitModal(d);
+              setLimitValue(d.creditLimit || 0);
+            }}
+            className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer"
+          >
+            Set Credit Limit
+          </button>
+          <button
+            onClick={() => {
+              setPayModal(d);
+              setPayForm({ amount: d.pendingDues || '', mode: 'NEFT/RTGS', reference: '', note: '' });
+            }}
+            className={`px-3 py-1.5 rounded-lg text-white font-semibold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
+          >
+            Record Payment
+          </button>
+        </div>
       ),
     },
   ];
@@ -283,6 +334,28 @@ export default function AccountantPanel() {
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setPayModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Payment</button>
+          </div>
+        </form>
+      </FormModal>
+      <FormModal open={!!limitModal} onClose={() => setLimitModal(null)} title={`Set Credit Limit — ${limitModal?.firmName || ''}`} theme={theme} maxWidth="max-w-sm">
+        <form onSubmit={handleUpdateCreditLimit} className="space-y-3.5 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Credit Limit (₹) *</label>
+            <input type="number" required min="0" value={limitValue} onChange={(e) => setLimitValue(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setLimitModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Limit</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal open={!!stopModal} onClose={() => setStopModal(null)} title={`Stop Order — ${stopModal?.orderNumber || ''}`} subtitle="Hold this order due to credit or compliance issue" theme={theme} maxWidth="max-w-md">
+        <form onSubmit={handleStopOrder} className="space-y-3.5 text-xs">
+          <textarea required rows="3" value={stopReason} onChange={(e) => setStopReason(e.target.value)} placeholder="Reason for stopping order..." className="w-full rounded-xl border border-slate-300 p-3" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setStopModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="submit" className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer">Confirm Stop Order</button>
           </div>
         </form>
       </FormModal>

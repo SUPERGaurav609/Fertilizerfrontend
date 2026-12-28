@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Info,
+  FileSpreadsheet,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import api from '../../api/client';
 import { PANEL_THEMES, ORDER_STATUS_META } from '../../config/panelThemes';
 import PanelLayout from '../../components/Layout/PanelLayout';
@@ -74,6 +76,28 @@ export default function FactoryPanel() {
     loadData();
   };
 
+  const handleDownloadLoadingSlip = (ord) => {
+    const latestSlip = ord.dispatchSlips?.[ord.dispatchSlips.length - 1];
+    const rows = (ord.items || []).map((item, idx) => ({
+      'S.No': idx + 1,
+      'Order Number': ord.orderNumber,
+      'Invoice Number': ord.invoiceNumber || 'Pending',
+      'Dealer / Party': ord.dealer?.firmName || '',
+      'Delivery Address': ord.deliveryAddress || ord.dealer?.address || '',
+      'Product Name': item.productName,
+      'SKU': item.sku || '',
+      'Unit / Pack': item.unit || '',
+      'Ordered Qty': item.quantity,
+      'Vehicle Number': latestSlip?.vehicleNumber || 'To Be Assigned',
+      'Driver Name': latestSlip?.driverName || '',
+      'Batch Number': latestSlip?.batchNumber || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Loading Slip');
+    XLSX.writeFile(wb, `Loading_Slip_${ord.orderNumber}.xlsx`);
+  };
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'orders', label: 'Orders & Dispatch Slips', icon: Truck, badge: data.stats.readyToDispatch || 0 },
@@ -123,7 +147,14 @@ export default function FactoryPanel() {
         const totalQty = ord.items.reduce((s, i) => s + i.quantity, 0);
         const dispQty = (ord.dispatchSlips || []).reduce((s, d) => s + d.dispatchedQty, 0);
         return (
-          <div className="inline-flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+            <button
+              onClick={() => handleDownloadLoadingSlip(ord)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer"
+              title="Download Excel Loading Slip"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Loading Slip
+            </button>
             <button
               onClick={() => setSelectedOrder(ord)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
