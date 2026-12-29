@@ -18,6 +18,7 @@ import {
   Wallet,
   Building2,
   Truck,
+  Package,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -204,7 +205,8 @@ export default function SalesPanel() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'distributors', label: 'My Distributors', icon: Building2, badge: data.dealers?.length || 0 },
-    { id: 'attendance', label: 'Mark Attendance', icon: CalendarCheck },
+    { id: 'products', label: 'Search Products', icon: Package, badge: data.products?.length || 0 },
+    { id: 'attendance', label: 'Attendance & Day End', icon: CalendarCheck },
     { id: 'collection', label: 'Collection Plan', icon: Wallet, badge: collectionPlans.length },
     { id: 'orders', label: 'My Orders', icon: ClipboardList, badge: orders.length },
   ];
@@ -389,7 +391,11 @@ export default function SalesPanel() {
                     onClick={openAttendanceModal}
                     className="px-4 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
                   >
-                    {data.todayAttendance ? 'Punch Out (End Meter)' : 'Punch In (Start Meter)'}
+                    {data.todayAttendance
+                      ? data.todayAttendance.checkOutTime
+                        ? 'Update Day End (Closing Meter)'
+                        : 'Day End (Closing Meter)'
+                      : 'Punch In (Start Meter)'}
                   </button>
                   <button
                     onClick={() => setOpenModal('order')}
@@ -475,6 +481,35 @@ export default function SalesPanel() {
             />
           )}
 
+          {activeTab === 'products' && (
+            <DataTable
+              title={`Product Price List (${data.products?.length || 0})`}
+              subtitle="Search any PK Navratana product by name, pack, outer bag, or rate"
+              data={data.products || []}
+              theme={theme}
+              exportFileName="PK_Navratana_Product_List"
+              searchPlaceholder="Search product name, category, pack, rate..."
+              columns={[
+                { header: 'SR. No.', render: (p) => <span className="font-bold text-slate-600">{p.srNo || '—'}</span>, exportValue: (p) => p.srNo || '' },
+                {
+                  header: 'Name of Product',
+                  render: (p) => (
+                    <div>
+                      <p className="font-bold text-slate-800">{p.name}</p>
+                      <p className="text-[11px] text-slate-400">{p.category?.name || '—'}</p>
+                    </div>
+                  ),
+                  exportValue: (p) => p.name,
+                },
+                { header: 'Pack Type', accessor: 'packType' },
+                { header: 'Outer Bag', accessor: 'outerBag' },
+                { header: 'Without GST', render: (p) => `₹${Number(p.unitPrice).toFixed(2)}`, exportValue: (p) => p.unitPrice },
+                { header: 'Include GST', accessor: 'includeGst' },
+                { header: 'MRP/Unit', accessor: 'mrp' },
+              ]}
+            />
+          )}
+
           {activeTab === 'attendance' && (
             <DataTable
               title="Attendance History"
@@ -489,7 +524,12 @@ export default function SalesPanel() {
                   onClick={openAttendanceModal}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                 >
-                  <CalendarCheck className="w-4 h-4" /> {data.todayAttendance ? 'Punch Out (End Meter)' : 'Punch In (Start Meter)'}
+                  <CalendarCheck className="w-4 h-4" />{' '}
+                  {data.todayAttendance
+                    ? data.todayAttendance.checkOutTime
+                      ? 'Update Day End (Closing Meter)'
+                      : 'Day End (Closing Meter)'
+                    : 'Punch In (Start Meter)'}
                 </button>
               }
             />

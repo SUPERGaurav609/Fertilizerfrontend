@@ -15,6 +15,7 @@ import {
   CalendarOff,
   XCircle,
   Trash2,
+  Edit3,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -48,6 +49,10 @@ export default function AdminPanel() {
 
   // Modal states
   const [openModal, setOpenModal] = useState(null); // 'user' | 'category' | 'product' | 'dealer'
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [editingDealerId, setEditingDealerId] = useState(null);
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
 
   const [userForm, setUserForm] = useState({
     name: '',
@@ -109,11 +114,69 @@ export default function AdminPanel() {
     setTimeout(() => setToast(''), 3500);
   };
 
-  const handleAddUser = async (e) => {
+  const handleSaveUser = async (e) => {
     e.preventDefault();
-    const res = await api.post('/admin/users', userForm);
-    showToast(res.data.message);
-    setUserForm({ name: '', email: '', phone: '', role: 'sales', region: 'Central UP', reportingTo: '', password: 'AgriFlow@2026' });
+    if (editingUserId) {
+      const res = await api.put(`/admin/users/${editingUserId}`, userForm);
+      showToast(res.data.message);
+    } else {
+      const res = await api.post('/admin/users', userForm);
+      showToast(res.data.message);
+    }
+    setEditingUserId(null);
+    setUserForm({ name: '', email: '', phone: '', role: 'sales', designation: '', region: 'Central UP', reportingTo: '', password: 'AgriFlow@2026' });
+    setOpenModal(null);
+    loadData();
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    if (editingCategoryId) {
+      await api.put(`/admin/categories/${editingCategoryId}`, { name: catName });
+      showToast('Category updated');
+    } else {
+      await api.post('/admin/categories', { name: catName });
+      showToast('Category added');
+    }
+    setEditingCategoryId(null);
+    setCatName('');
+    setOpenModal(null);
+    loadData();
+  };
+
+  const handleSaveProduct = async (e) => {
+    e.preventDefault();
+    const payload = {
+      ...prodForm,
+      unit: `${prodForm.packType} (${prodForm.outerBag})`,
+      unitPrice: Number(prodForm.unitPrice),
+    };
+    if (editingProductId) {
+      await api.put(`/admin/products/${editingProductId}`, payload);
+      showToast('Product updated');
+    } else {
+      await api.post('/admin/products', payload);
+      showToast('Product added');
+    }
+    setEditingProductId(null);
+    setProdForm({ srNo: '', name: '', sku: '', category: data.categories[0]?._id || '', packType: 'Bag', outerBag: '', unit: '', unitPrice: '', includeGst: '', mrp: '', gstPercent: 5, availabilityStatus: 'Available', materialNote: '' });
+    setOpenModal(null);
+    loadData();
+  };
+
+  const handleSaveDealer = async (e) => {
+    e.preventDefault();
+    const payload = { ...dealerForm, pendingDues: Number(dealerForm.pendingDues || 0), creditLimit: Number(dealerForm.creditLimit || 0) };
+    if (editingDealerId) {
+      await api.put(`/admin/dealers/${editingDealerId}`, payload);
+      showToast('Distributor updated');
+    } else {
+      await api.post('/admin/dealers', payload);
+      showToast('Distributor added');
+    }
+    setEditingDealerId(null);
+    setDealerForm({ name: '', firmName: '', phone: '', gstNumber: '', region: 'Central UP', assignedSalesPerson: '', creditLimit: 200000, pendingDues: 0, address: '' });
     setOpenModal(null);
     loadData();
   };
@@ -135,38 +198,6 @@ export default function AdminPanel() {
     if (!window.confirm(`Delete distributor "${d.firmName}" permanently?`)) return;
     await api.delete(`/admin/dealers/${d._id}`);
     showToast(`Distributor ${d.firmName} deleted`);
-    loadData();
-  };
-
-  const handleAddCategory = async (e) => {
-    e.preventDefault();
-    if (!catName.trim()) return;
-    await api.post('/admin/categories', { name: catName });
-    setCatName('');
-    setOpenModal(null);
-    showToast('Category added');
-    loadData();
-  };
-
-  const handleAddProduct = async (e) => {
-    e.preventDefault();
-    await api.post('/admin/products', {
-      ...prodForm,
-      unit: `${prodForm.packType} (${prodForm.outerBag})`,
-      unitPrice: Number(prodForm.unitPrice),
-    });
-    setProdForm({ ...prodForm, srNo: '', name: '', sku: '', outerBag: '', unitPrice: '', includeGst: '', mrp: '', materialNote: '' });
-    setOpenModal(null);
-    showToast('Product added');
-    loadData();
-  };
-
-  const handleAddDealer = async (e) => {
-    e.preventDefault();
-    await api.post('/admin/dealers', { ...dealerForm, pendingDues: Number(dealerForm.pendingDues) });
-    setDealerForm({ name: '', firmName: '', phone: '', region: 'Central UP', assignedSalesPerson: '', pendingDues: 0, address: '' });
-    setOpenModal(null);
-    showToast('Dealer added');
     loadData();
   };
 
@@ -255,6 +286,26 @@ export default function AdminPanel() {
       render: (u) => (
         <div className="inline-flex items-center gap-1.5">
           <button
+            onClick={() => {
+              setEditingUserId(u._id);
+              setUserForm({
+                name: u.name || '',
+                email: u.email || '',
+                phone: u.phone || '',
+                role: u.role || 'sales',
+                designation: u.designation || '',
+                region: u.region || '',
+                reportingTo: u.reportingTo?._id || u.reportingTo || '',
+                password: '',
+              });
+              setOpenModal('user');
+            }}
+            className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+            title="Edit Employee"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={() => handleToggleUser(u)}
             className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold cursor-pointer"
           >
@@ -291,6 +342,38 @@ export default function AdminPanel() {
     { header: 'Without GST rate', render: (p) => <span className="font-semibold">₹{Number(p.unitPrice).toFixed(2)}</span>, exportValue: (p) => Number(p.unitPrice).toFixed(2) },
     { header: 'Include GST', render: (p) => <span className="font-bold text-emerald-700">{p.includeGst || '—'}</span>, exportValue: (p) => p.includeGst || '' },
     { header: 'MRP/Unit', render: (p) => <span className="font-bold text-slate-800">{p.mrp || '—'}</span>, exportValue: (p) => p.mrp || '' },
+    {
+      header: 'Action',
+      align: 'right',
+      exportable: false,
+      render: (p) => (
+        <button
+          onClick={() => {
+            setEditingProductId(p._id);
+            setProdForm({
+              srNo: p.srNo || '',
+              name: p.name || '',
+              sku: p.sku || '',
+              category: p.category?._id || p.category || '',
+              packType: p.packType || 'Bag',
+              outerBag: p.outerBag || '',
+              unit: p.unit || '',
+              unitPrice: p.unitPrice ?? '',
+              includeGst: p.includeGst || '',
+              mrp: p.mrp || '',
+              gstPercent: p.gstPercent || 5,
+              availabilityStatus: p.availabilityStatus || 'Available',
+              materialNote: p.materialNote || '',
+            });
+            setOpenModal('product');
+          }}
+          className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+          title="Edit Product"
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
+      ),
+    },
   ];
 
   const dealerColumns = [
@@ -317,13 +400,36 @@ export default function AdminPanel() {
       align: 'right',
       exportable: false,
       render: (d) => (
-        <button
-          onClick={() => handleDeleteDealer(d)}
-          className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
-          title="Delete Distributor"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setEditingDealerId(d._id);
+              setDealerForm({
+                name: d.name || '',
+                firmName: d.firmName || '',
+                phone: d.phone || '',
+                gstNumber: d.gstNumber || '',
+                region: d.region || '',
+                assignedSalesPerson: d.assignedSalesPerson?._id || d.assignedSalesPerson || '',
+                creditLimit: d.creditLimit ?? 200000,
+                pendingDues: d.pendingDues ?? 0,
+                address: d.address || '',
+              });
+              setOpenModal('dealer');
+            }}
+            className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+            title="Edit Distributor"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => handleDeleteDealer(d)}
+            className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer"
+            title="Delete Distributor"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -394,7 +500,11 @@ export default function AdminPanel() {
                     ))}
                   </div>
                   <button
-                    onClick={() => setOpenModal('user')}
+                    onClick={() => {
+                      setEditingUserId(null);
+                      setUserForm({ name: '', email: '', phone: '', role: 'sales', designation: '', region: 'Central UP', reportingTo: '', password: 'AgriFlow@2026' });
+                      setOpenModal('user');
+                    }}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                   >
                     <Plus className="w-4 h-4" /> Add Team Member
@@ -413,13 +523,27 @@ export default function AdminPanel() {
                     <Tag className="w-3.5 h-3.5" /> Categories:
                   </span>
                   {data.categories.map((c) => (
-                    <span key={c._id} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${theme.softBadge}`}>
-                      {c.name}
-                    </span>
+                    <button
+                      type="button"
+                      key={c._id}
+                      onClick={() => {
+                        setEditingCategoryId(c._id);
+                        setCatName(c.name);
+                        setOpenModal('category');
+                      }}
+                      title="Click to edit category"
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer hover:opacity-80 ${theme.softBadge}`}
+                    >
+                      {c.name} ✎
+                    </button>
                   ))}
                 </div>
                 <button
-                  onClick={() => setOpenModal('category')}
+                  onClick={() => {
+                    setEditingCategoryId(null);
+                    setCatName('');
+                    setOpenModal('category');
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Category
@@ -436,7 +560,11 @@ export default function AdminPanel() {
                 searchPlaceholder="Search product name, SKU, category..."
                 headerActions={
                   <button
-                    onClick={() => setOpenModal('product')}
+                    onClick={() => {
+                      setEditingProductId(null);
+                      setProdForm({ srNo: '', name: '', sku: '', category: data.categories[0]?._id || '', packType: 'Bag', outerBag: '', unit: '', unitPrice: '', includeGst: '', mrp: '', gstPercent: 5, availabilityStatus: 'Available', materialNote: '' });
+                      setOpenModal('product');
+                    }}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                   >
                     <Plus className="w-4 h-4" /> Add Product
@@ -457,7 +585,11 @@ export default function AdminPanel() {
               searchPlaceholder="Search firm, owner, region..."
               headerActions={
                 <button
-                  onClick={() => setOpenModal('dealer')}
+                  onClick={() => {
+                    setEditingDealerId(null);
+                    setDealerForm({ name: '', firmName: '', phone: '', gstNumber: '', region: 'Central UP', assignedSalesPerson: '', creditLimit: 200000, pendingDues: 0, address: '' });
+                    setOpenModal('dealer');
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                 >
                   <Plus className="w-4 h-4" /> Add Dealer
@@ -543,12 +675,18 @@ export default function AdminPanel() {
         </>
       )}
 
-      {/* Modals for All Admin Forms */}
-      <FormModal open={openModal === 'user'} onClose={() => setOpenModal(null)} title="Add Team Member" subtitle="Create an account for any department panel" theme={theme}>
-        <form onSubmit={handleAddUser} className="space-y-3 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
-            <input type="text" required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      {/* Modals for All Admin Forms (Add + Edit) */}
+      <FormModal open={openModal === 'user'} onClose={() => setOpenModal(null)} title={editingUserId ? 'Edit Team Member' : 'Add Team Member'} subtitle="Create or modify any employee account & reporting hierarchy" theme={theme}>
+        <form onSubmit={handleSaveUser} className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
+              <input type="text" required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Designation</label>
+              <input type="text" value={userForm.designation || ''} onChange={(e) => setUserForm({ ...userForm, designation: e.target.value })} placeholder="e.g., Sr. Sales Officer / A.S.M" className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -580,7 +718,7 @@ export default function AdminPanel() {
           {['sales', 'rm'].includes(userForm.role) && (
             <div>
               <label className="block font-semibold text-slate-600 mb-1">
-                {userForm.role === 'rm' ? 'Reports To (AGM) *' : 'Reports To (Regional Manager) *'}
+                {userForm.role === 'rm' ? 'Reports To (AGM) *' : 'Reports To (RM / AGM) *'}
               </label>
               <select
                 required
@@ -601,26 +739,30 @@ export default function AdminPanel() {
           )}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Create Account</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>
+              {editingUserId ? 'Save Changes' : 'Create Account'}
+            </button>
           </div>
         </form>
       </FormModal>
 
-      <FormModal open={openModal === 'category'} onClose={() => setOpenModal(null)} title="Add Product Category" theme={theme} maxWidth="max-w-md">
-        <form onSubmit={handleAddCategory} className="space-y-4 text-xs">
+      <FormModal open={openModal === 'category'} onClose={() => setOpenModal(null)} title={editingCategoryId ? 'Edit Product Category' : 'Add Product Category'} theme={theme} maxWidth="max-w-md">
+        <form onSubmit={handleSaveCategory} className="space-y-4 text-xs">
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Category Name *</label>
             <input type="text" required placeholder="e.g., Organic Bio-Fertilizers" value={catName} onChange={(e) => setCatName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Add Category</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>
+              {editingCategoryId ? 'Save Category' : 'Add Category'}
+            </button>
           </div>
         </form>
       </FormModal>
 
-      <FormModal open={openModal === 'product'} onClose={() => setOpenModal(null)} title="Add Product (Distributor Price List)" theme={theme}>
-        <form onSubmit={handleAddProduct} className="space-y-3 text-xs">
+      <FormModal open={openModal === 'product'} onClose={() => setOpenModal(null)} title={editingProductId ? 'Edit Product (Master Data)' : 'Add Product (Distributor Price List)'} theme={theme}>
+        <form onSubmit={handleSaveProduct} className="space-y-3 text-xs">
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block font-semibold text-slate-600 mb-1">SR. No.</label>
@@ -679,13 +821,15 @@ export default function AdminPanel() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Add Product</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>
+              {editingProductId ? 'Save Product' : 'Add Product'}
+            </button>
           </div>
         </form>
       </FormModal>
 
-      <FormModal open={openModal === 'dealer'} onClose={() => setOpenModal(null)} title="Add Party / Dealer" theme={theme}>
-        <form onSubmit={handleAddDealer} className="space-y-3 text-xs">
+      <FormModal open={openModal === 'dealer'} onClose={() => setOpenModal(null)} title={editingDealerId ? 'Edit Distributor (Master Data)' : 'Add Party / Dealer'} theme={theme}>
+        <form onSubmit={handleSaveDealer} className="space-y-3 text-xs">
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Firm Name *</label>
             <input type="text" required value={dealerForm.firmName} onChange={(e) => setDealerForm({ ...dealerForm, firmName: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
@@ -700,10 +844,14 @@ export default function AdminPanel() {
               <input type="text" required value={dealerForm.phone} onChange={(e) => setDealerForm({ ...dealerForm, phone: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Region</label>
               <input type="text" value={dealerForm.region} onChange={(e) => setDealerForm({ ...dealerForm, region: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Credit Limit (₹)</label>
+              <input type="number" value={dealerForm.creditLimit ?? 200000} onChange={(e) => setDealerForm({ ...dealerForm, creditLimit: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
             </div>
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Opening Dues (₹)</label>
@@ -711,26 +859,32 @@ export default function AdminPanel() {
             </div>
           </div>
           <div>
-            <label className="block font-semibold text-slate-600 mb-1">Assign to Sales Executive *</label>
+            <label className="block font-semibold text-slate-600 mb-1">Address</label>
+            <input type="text" value={dealerForm.address} onChange={(e) => setDealerForm({ ...dealerForm, address: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Assign to Sales Executive / RM *</label>
             <select
               required
               value={dealerForm.assignedSalesPerson}
               onChange={(e) => setDealerForm({ ...dealerForm, assignedSalesPerson: e.target.value })}
               className="w-full rounded-xl border border-slate-300 px-3 py-2"
             >
-              <option value="">Select Sales Executive...</option>
+              <option value="">Select Sales Executive / RM...</option>
               {data.users
-                .filter((u) => u.role === 'sales')
+                .filter((u) => ['sales', 'rm', 'agm'].includes(u.role))
                 .map((s) => (
                   <option key={s._id} value={s._id}>
-                    {s.name} ({s.region})
+                    {s.name} ({s.role.toUpperCase()} • {s.region})
                   </option>
                 ))}
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setOpenModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Dealer</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>
+              {editingDealerId ? 'Save Distributor' : 'Save Dealer'}
+            </button>
           </div>
         </form>
       </FormModal>

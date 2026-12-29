@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Info,
   FileSpreadsheet,
+  Calendar,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import api from '../../api/client';
@@ -39,6 +40,7 @@ export default function FactoryPanel() {
   });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
+  const [summaryDate, setSummaryDate] = useState(new Date().toISOString().split('T')[0]);
 
   const loadData = async () => {
     try {
@@ -101,8 +103,52 @@ export default function FactoryPanel() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'orders', label: 'Orders & Dispatch Slips', icon: Truck, badge: data.stats.readyToDispatch || 0 },
+    { id: 'day_end', label: 'Day End Loading Summary', icon: Calendar },
     { id: 'materials', label: 'Product / Material Visibility', icon: Package },
   ];
+
+  // Party-Wise Day End Loading Summary
+  const partyLoadingSummary = (() => {
+    const map = new Map();
+    for (const ord of data.orders || []) {
+      const slipsForDate = (ord.dispatchSlips || []).filter((s) => {
+        const d = s.dispatchedAt ? new Date(s.dispatchedAt).toISOString().split('T')[0] : '';
+        return !summaryDate || d === summaryDate;
+      });
+      if (slipsForDate.length === 0) continue;
+
+      const key = ord.dealer?._id || ord.dealer?.firmName || ord._id;
+      if (!map.has(key)) {
+        map.set(key, {
+          _id: key,
+          partyName: ord.dealer?.firmName || 'Unknown Party',
+          region: ord.dealer?.region || ord.region || '',
+          orderNumbers: new Set(),
+          invoiceNumbers: new Set(),
+          vehicles: new Set(),
+          slipsCount: 0,
+          totalQtyLoaded: 0,
+          itemsList: [],
+        });
+      }
+      const entry = map.get(key);
+      entry.orderNumbers.add(ord.orderNumber);
+      if (ord.invoiceNumber) entry.invoiceNumbers.add(ord.invoiceNumber);
+      for (const s of slipsForDate) {
+        entry.slipsCount += 1;
+        entry.totalQtyLoaded += Number(s.dispatchedQty || 0);
+        if (s.vehicleNumber) entry.vehicles.add(s.vehicleNumber);
+        if (s.itemsSummary) entry.itemsList.push(s.itemsSummary);
+      }
+    }
+    return Array.from(map.values()).map((e) => ({
+      ...e,
+      orderNumbersText: Array.from(e.orderNumbers).join(', '),
+      invoiceNumbersText: Array.from(e.invoiceNumbers).join(', ') || '—',
+      vehiclesText: Array.from(e.vehicles).join(', ') || '—',
+      itemsText: e.itemsList.join(' | '),
+    }));
+  })();
 
   const orderColumns = [
     {
@@ -248,6 +294,56 @@ export default function FactoryPanel() {
               theme={theme}
               exportFileName="Factory_Dispatch_Orders"
               searchPlaceholder="Search order #, invoice #, dealer..."
+            />
+          )}
+
+          {activeTab === 'day_end' && (
+            <DataTable
+              title={`Day End Loading Summary (Party-Wise) — ${summaryDate || 'All Dates'}`}
+              subtitle="Party-wise consolidated dispatch & loading summary for the selected date"
+              data={partyLoadingSummary}
+              theme={theme}
+              exportFileName={`Factory_Day_End_Loading_${summaryDate || 'All'}`}
+              searchPlaceholder="Search party name, order #, vehicle #..."
+              emptyMessage="No dispatches recorded for the selected date."
+              headerActions={
+                <div className="flex items-center gap-2 text-xs">
+                  <label className="font-semibold text-slate-600">Date:</label>
+                  <input
+                    type="date"
+                    value={summaryDate}
+                    onChange={(e) => setSummaryDate(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                  />
+                  {summaryDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSummaryDate('')}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-semibold cursor-pointer"
+                    >
+                      All Dates
+                    </button>
+                  )}
+                </div>
+              }
+              columns={[
+                {
+                  header: 'Party / Distributor',
+                  render: (r) => (
+                    <div>
+                      <p className="font-bold text-slate-800">{r.partyName}</p>
+                      <p className="text-[11px] text-slate-400">{r.region}</p>
+                    </div>
+                  ),
+                  exportValue: (r) => `${r.partyName} (${r.region})`,
+                },
+                { header: 'Order #(s)', accessor: 'orderNumbersText' },
+                { header: 'Invoice #(s)', accessor: 'invoiceNumbersText' },
+                { header: 'Vehicle #(s)', accessor: 'vehiclesText' },
+                { header: 'Slips', accessor: 'slipsCount' },
+                { header: 'Total Qty Loaded', render: (r) => <span className="font-extrabold text-amber-800">{r.totalQtyLoaded} Units</span>, exportValue: (r) => r.totalQtyLoaded },
+                { header: 'Loaded Material', render: (r) => <span className="text-slate-600 line-clamp-2 max-w-xs">{r.itemsText}</span>, exportValue: (r) => r.itemsText },
+              ]}
             />
           )}
 

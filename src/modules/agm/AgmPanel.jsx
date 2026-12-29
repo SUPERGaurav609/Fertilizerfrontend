@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   Plus,
   Trash2,
+  Package,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -26,7 +27,7 @@ const theme = PANEL_THEMES.agm;
 
 export default function AgmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], rms: [], salesTeam: [] });
+  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], allDealers: [], rms: [], salesTeam: [] });
   const [teamAttendance, setTeamAttendance] = useState([]);
   const [teamLeaves, setTeamLeaves] = useState([]);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
@@ -112,6 +113,7 @@ export default function AgmPanel() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'team', label: 'RMs & Sales Team', icon: Users, badge: data.salesTeam?.length || 0 },
+    { id: 'catalog', label: 'Products & Distributors', icon: Package },
     { id: 'attendance', label: 'RM Attendance & Leaves', icon: CalendarCheck, badge: teamLeaves.filter((l) => l.status === 'Pending').length },
     { id: 'orders', label: 'Manage Forwarded Orders', icon: ShieldCheck, badge: awaitingOrders.length },
   ];
@@ -249,6 +251,44 @@ export default function AgmPanel() {
             </div>
           )}
 
+          {activeTab === 'catalog' && (
+            <div className="space-y-6">
+              <DataTable
+                title={`All Distributors Under AGM (${(data.allDealers || []).length})`}
+                subtitle="Search any distributor across all 7 regions"
+                data={data.allDealers || []}
+                theme={theme}
+                exportFileName="AGM_All_Distributors"
+                searchPlaceholder="Search firm, owner, sales person, region..."
+                columns={[
+                  { header: 'Firm Name', render: (d) => <span className="font-bold text-slate-800">{d.firmName}</span>, exportValue: (d) => d.firmName },
+                  { header: 'Owner / Phone', render: (d) => `${d.name} • ${d.phone}`, exportValue: (d) => `${d.name} (${d.phone})` },
+                  { header: 'Assigned To', render: (d) => d.assignedSalesPerson?.name || '—', exportValue: (d) => d.assignedSalesPerson?.name || '' },
+                  { header: 'Region', accessor: 'region' },
+                  { header: 'Credit Limit', render: (d) => formatINR(d.creditLimit), exportValue: (d) => d.creditLimit || 0 },
+                  { header: 'Pending Dues', render: (d) => formatINR(d.pendingDues), exportValue: (d) => d.pendingDues || 0 },
+                ]}
+              />
+              <DataTable
+                title={`Product Price List (${(data.products || []).length})`}
+                subtitle="Search any PK Navratana product"
+                data={data.products || []}
+                theme={theme}
+                exportFileName="AGM_Product_List"
+                searchPlaceholder="Search product name, pack, rate..."
+                columns={[
+                  { header: 'SR. No.', render: (p) => p.srNo || '—', exportValue: (p) => p.srNo || '' },
+                  { header: 'Product Name', render: (p) => <span className="font-bold">{p.name}</span>, exportValue: (p) => p.name },
+                  { header: 'Pack', accessor: 'packType' },
+                  { header: 'Outer Bag', accessor: 'outerBag' },
+                  { header: 'Without GST', render: (p) => `₹${Number(p.unitPrice).toFixed(2)}`, exportValue: (p) => p.unitPrice },
+                  { header: 'Include GST', accessor: 'includeGst' },
+                  { header: 'MRP', accessor: 'mrp' },
+                ]}
+              />
+            </div>
+          )}
+
           {activeTab === 'attendance' && (
             <div className="space-y-5">
               <DataTable
@@ -297,7 +337,7 @@ export default function AgmPanel() {
             </div>
           )}
 
-          {activeTab !== 'team' && activeTab !== 'attendance' && (
+          {activeTab !== 'team' && activeTab !== 'attendance' && activeTab !== 'catalog' && (
             <DataTable
               title={activeTab === 'dashboard' ? 'Orders Awaiting AGM Approval' : 'All Forwarded Orders'}
               subtitle="AGM has full editing rights before passing orders to the Account Team."

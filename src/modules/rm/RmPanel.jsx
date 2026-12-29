@@ -12,6 +12,7 @@ import {
   Trash2,
   Users,
   CalendarCheck,
+  Package,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -27,7 +28,7 @@ const theme = PANEL_THEMES.rm;
 
 export default function RmPanel() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], salesTeam: [] });
+  const [data, setData] = useState({ stats: {}, orders: [], products: [], dealers: [], teamDealers: [], salesTeam: [] });
   const [collectionPlans, setCollectionPlans] = useState([]);
   const [teamAttendance, setTeamAttendance] = useState([]);
   const [teamLeaves, setTeamLeaves] = useState([]);
@@ -159,6 +160,7 @@ export default function RmPanel() {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'orders', label: 'Manage Sales Orders', icon: ClipboardCheck, badge: pendingOrders.length },
     { id: 'team', label: 'My Sales Team', icon: Users, badge: data.salesTeam?.length || 0 },
+    { id: 'catalog', label: 'Products & Distributors', icon: Package },
     { id: 'attendance', label: 'Team Attendance & Leaves', icon: CalendarCheck, badge: pendingLeavesCount },
     { id: 'collection', label: 'Verify Collection Plans', icon: Wallet, badge: pendingPlansCount },
   ];
@@ -304,6 +306,42 @@ export default function RmPanel() {
                         <span className="text-slate-400">Reviewed</span>
                       ),
                   },
+                ]}
+              />
+            </div>
+          ) : activeTab === 'catalog' ? (
+            <div className="space-y-6">
+              <DataTable
+                title={`Region Distributors (${(data.teamDealers || []).length})`}
+                subtitle="Search distributors mapped to you and your Sales Team"
+                data={data.teamDealers || []}
+                theme={theme}
+                exportFileName="RM_Region_Distributors"
+                searchPlaceholder="Search firm, owner, sales person, phone..."
+                columns={[
+                  { header: 'Firm Name', render: (d) => <span className="font-bold text-slate-800">{d.firmName}</span>, exportValue: (d) => d.firmName },
+                  { header: 'Owner / Phone', render: (d) => `${d.name} • ${d.phone}`, exportValue: (d) => `${d.name} (${d.phone})` },
+                  { header: 'Assigned To', render: (d) => d.assignedSalesPerson?.name || '—', exportValue: (d) => d.assignedSalesPerson?.name || '' },
+                  { header: 'Region', accessor: 'region' },
+                  { header: 'Credit Limit', render: (d) => formatINR(d.creditLimit), exportValue: (d) => d.creditLimit || 0 },
+                  { header: 'Pending Dues', render: (d) => formatINR(d.pendingDues), exportValue: (d) => d.pendingDues || 0 },
+                ]}
+              />
+              <DataTable
+                title={`Product Price List (${(data.products || []).length})`}
+                subtitle="Search any PK Navratana product by name, pack, or rate"
+                data={data.products || []}
+                theme={theme}
+                exportFileName="RM_Product_List"
+                searchPlaceholder="Search product name, category, pack..."
+                columns={[
+                  { header: 'SR. No.', render: (p) => p.srNo || '—', exportValue: (p) => p.srNo || '' },
+                  { header: 'Product Name', render: (p) => <span className="font-bold">{p.name}</span>, exportValue: (p) => p.name },
+                  { header: 'Pack', accessor: 'packType' },
+                  { header: 'Outer Bag', accessor: 'outerBag' },
+                  { header: 'Without GST', render: (p) => `₹${Number(p.unitPrice).toFixed(2)}`, exportValue: (p) => p.unitPrice },
+                  { header: 'Include GST', accessor: 'includeGst' },
+                  { header: 'MRP', accessor: 'mrp' },
                 ]}
               />
             </div>
