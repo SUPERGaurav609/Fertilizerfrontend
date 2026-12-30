@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+const envUrl = import.meta.env.VITE_API_URL;
+const baseURL = !envUrl || envUrl.includes('onrender.com') ? '/api' : envUrl;
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL,
 });
 
 api.interceptors.request.use((config) => {
