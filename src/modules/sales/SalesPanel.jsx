@@ -295,23 +295,44 @@ export default function SalesPanel() {
       exportValue: (r) => `${r.distanceKm || 0} km`,
     },
     {
-      header: 'Location (GPS)',
+      header: 'Check-In / Check-Out Location (GPS)',
       render: (r) => (
-        <div className="max-w-[200px]">
-          <p className="truncate text-slate-700" title={r.location}>{r.location}</p>
-          {r.checkInLat && r.checkInLng && (
-            <a
-              href={`https://maps.google.com/?q=${r.checkInLat},${r.checkInLng}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[10px] font-bold text-amber-700 hover:underline inline-flex items-center gap-0.5"
-            >
-              <MapPin className="w-3 h-3" /> Map Pin
-            </a>
+        <div className="max-w-[220px] space-y-1 text-[11px]">
+          <div>
+            <p className="truncate text-slate-700" title={r.location}>
+              <strong>In:</strong> {r.location}
+            </p>
+            {r.checkInLat && r.checkInLng && (
+              <a
+                href={`https://maps.google.com/?q=${r.checkInLat},${r.checkInLng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[10px] font-bold text-amber-700 hover:underline inline-flex items-center gap-0.5"
+              >
+                <MapPin className="w-3 h-3" /> In Pin
+              </a>
+            )}
+          </div>
+          {r.checkOutLocation && (
+            <div className="pt-0.5 border-t border-slate-100">
+              <p className="truncate text-slate-700" title={r.checkOutLocation}>
+                <strong>Out:</strong> {r.checkOutLocation}
+              </p>
+              {r.checkOutLat && r.checkOutLng && (
+                <a
+                  href={`https://maps.google.com/?q=${r.checkOutLat},${r.checkOutLng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[10px] font-bold text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+                >
+                  <MapPin className="w-3 h-3" /> Out Pin
+                </a>
+              )}
+            </div>
           )}
         </div>
       ),
-      exportValue: (r) => r.location || '',
+      exportValue: (r) => `In: ${r.location || ''}${r.checkOutLocation ? ` | Out: ${r.checkOutLocation}` : ''}`,
     },
     {
       header: 'Meter Photos',

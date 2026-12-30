@@ -13,6 +13,11 @@ import {
   Users,
   CalendarCheck,
   Package,
+  MapPin,
+  Camera,
+  Upload,
+  Gauge,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../../api/client';
 import { PANEL_THEMES, formatINR, ORDER_STATUS_META } from '../../config/panelThemes';
@@ -23,6 +28,7 @@ import OrderDetailModal from '../../components/OrderDetailModal';
 import DataTable from '../../components/DataTable';
 import FormModal from '../../components/FormModal';
 import SearchableSelect from '../../components/SearchableSelect';
+import { getCurrentLocationWithAddress, compressImageToDataUrl } from '../../utils/imageAndGeo';
 
 const theme = PANEL_THEMES.rm;
 
@@ -35,6 +41,11 @@ export default function RmPanel() {
   const [myAttendance, setMyAttendance] = useState([]);
   const [attEditModal, setAttEditModal] = useState(null);
   const [attEditForm, setAttEditForm] = useState({ status: 'Present', notes: '' });
+  const [rmPunchModal, setRmPunchModal] = useState(false);
+  const [rmPunchForm, setRmPunchForm] = useState({ location: '', lat: undefined, lng: undefined, meterReading: '', meterPhoto: '', notes: '', status: 'Present' });
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState('');
+  const [rmPunchError, setRmPunchError] = useState('');
   const [verifyModal, setVerifyModal] = useState(null);
   const [verifyForm, setVerifyForm] = useState({ actualCollectedAmount: '', status: 'Verified', rmRemarks: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -132,10 +143,47 @@ export default function RmPanel() {
     loadData();
   };
 
-  const handleRmPunch = async () => {
-    const res = await api.post('/rm/my-attendance', { status: 'Present' });
-    showToast(res.data.message);
-    loadData();
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayRmAtt = myAttendance.find((a) => a.date === todayStr);
+
+  const detectRmLocation = async () => {
+    setGeoLoading(true);
+    setGeoError('');
+    try {
+      const { lat, lng, address } = await getCurrentLocationWithAddress();
+      setRmPunchForm((prev) => ({ ...prev, lat, lng, location: address }));
+    } catch (err) {
+      setGeoError(err.message || 'Unable to fetch GPS location');
+    } finally {
+      setGeoLoading(false);
+    }
+  };
+
+  const openRmPunchModal = () => {
+    setRmPunchError('');
+    setRmPunchForm({ location: '', lat: undefined, lng: undefined, meterReading: '', meterPhoto: '', notes: '', status: 'Present' });
+    setRmPunchModal(true);
+    detectRmLocation();
+  };
+
+  const handleRmPhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const dataUrl = await compressImageToDataUrl(file);
+    setRmPunchForm((prev) => ({ ...prev, meterPhoto: dataUrl }));
+  };
+
+  const handleRmPunch = async (e) => {
+    e.preventDefault();
+    setRmPunchError('');
+    try {
+      const res = await api.post('/rm/my-attendance', rmPunchForm);
+      setRmPunchModal(false);
+      showToast(res.data.message);
+      loadData();
+    } catch (err) {
+      setRmPunchError(err.response?.data?.message || 'Failed to mark RM attendance');
+    }
   };
 
   const handleUpdateTeamAttendance = async (e) => {
@@ -239,13 +287,19 @@ export default function RmPanel() {
               <div className={`bg-white/95 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${theme.cardBorder}`}>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">RM Attendance (Reported to AGM)</h3>
-                  <p className="text-xs text-slate-500">Today's status: {myAttendance[0]?.date === new Date().toISOString().split('T')[0] ? 'Marked' : 'Pending'}</p>
+                  <p className="text-xs text-slate-500">
+                    {todayRmAtt
+                      ? todayRmAtt.checkOutTime
+                        ? `Checked Out • Distance: ${todayRmAtt.distanceKm || 0} km`
+                        : `Punched In (Start Meter: ${todayRmAtt.startMeterReading ?? '—'} km)`
+                      : 'Today Punch-In Pending'}
+                  </p>
                 </div>
                 <button
-                  onClick={handleRmPunch}
+                  onClick={openRmPunchModal}
                   className={`px-4 py-2 rounded-xl text-xs font-bold text-white ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}
                 >
-                  Mark RM Punch-In / Out
+                  {todayRmAtt ? 'Check-Out (Closing Meter & GPS)' : 'Punch-In (Start Meter & GPS)'}
                 </button>
               </div>
 
@@ -511,6 +565,53 @@ export default function RmPanel() {
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setVerifyModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600 cursor-pointer">Cancel</button>
             <button type="submit" className={`px-4 py-2 rounded-xl text-white font-bold ${theme.accentBg} ${theme.accentBgHover} cursor-pointer`}>Save Verification</button>
+          </div>
+        </form>
+      </FormModal>
+
+      <FormModal
+        open={rmPunchModal}
+        onClose={() => setRmPunchModal(false)}
+        title={todayRmAtt ? 'RM Check-Out — Closing Meter & GPS' : 'RM Punch-In — Start Meter & GPS'}
+        subtitle={todayRmAtt ? `Start Meter: ${todayRmAtt.startMeterReading ?? 0} km` : 'Auto-captures GPS + Meter Reading & Photo'}
+        theme={theme}
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleRmPunch} className="space-y-3.5 text-xs">
+          {rmPunchError && <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold">{rmPunchError}</div>}
+          <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-amber-900 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-amber-600" /> Live GPS Location</span>
+              <button type="button" onClick={detectRmLocation} disabled={geoLoading} className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:underline cursor-pointer">
+                <RefreshCw className={`w-3 h-3 ${geoLoading ? 'animate-spin' : ''}`} /> {geoLoading ? 'Detecting...' : 'Refresh GPS'}
+              </button>
+            </div>
+            {geoError && <p className="text-[11px] text-red-600">{geoError}</p>}
+            <input type="text" required value={rmPunchForm.location} onChange={(e) => setRmPunchForm({ ...rmPunchForm, location: e.target.value })} className="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs" placeholder={geoLoading ? 'Fetching GPS address...' : 'Detected location'} />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1 flex items-center gap-1">
+              <Gauge className="w-3.5 h-3.5 text-amber-600" /> {todayRmAtt ? 'Closing Meter Reading (km) *' : 'Start Meter Reading (km) *'}
+            </label>
+            <input type="number" step="0.1" min={todayRmAtt?.startMeterReading || 0} required value={rmPunchForm.meterReading} onChange={(e) => setRmPunchForm({ ...rmPunchForm, meterReading: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 font-bold" />
+          </div>
+          <div className="space-y-2">
+            <label className="block font-semibold text-slate-600">Meter Photo (Camera or Upload) *</label>
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold cursor-pointer">
+                <Camera className="w-4 h-4" /> Click Camera Photo
+                <input type="file" accept="image/*" capture="environment" onChange={handleRmPhotoChange} className="hidden" />
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer">
+                <Upload className="w-4 h-4" /> Upload Photo
+                <input type="file" accept="image/*" onChange={handleRmPhotoChange} className="hidden" />
+              </label>
+            </div>
+            {rmPunchForm.meterPhoto && <img src={rmPunchForm.meterPhoto} alt="Meter" className="w-full h-36 object-contain rounded-xl border border-slate-200 bg-slate-50" />}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRmPunchModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold cursor-pointer">Cancel</button>
+            <button type="submit" className={`px-5 py-2 rounded-xl text-white font-bold ${theme.accentBg} cursor-pointer`}>{todayRmAtt ? 'Confirm Check-Out' : 'Confirm Punch-In'}</button>
           </div>
         </form>
       </FormModal>
