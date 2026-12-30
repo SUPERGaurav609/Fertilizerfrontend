@@ -21,7 +21,7 @@ export const PANEL_THEMES = {
     title: 'Sales Executive Panel',
     shortTitle: 'Sales Executive',
     subtitle: 'Attendance, Order Entry & Tracking',
-    demoEmail: 'sales@pknavratanaagritech.com',
+    demoEmail: 'sales@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
   rm: {
@@ -29,7 +29,7 @@ export const PANEL_THEMES = {
     title: 'RM / Area Manager Panel',
     shortTitle: 'Regional Manager',
     subtitle: 'Review, Edit & Forward Orders',
-    demoEmail: 'rm@pknavratanaagritech.com',
+    demoEmail: 'rm@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
   agm: {
@@ -37,7 +37,7 @@ export const PANEL_THEMES = {
     title: 'AGM Panel',
     shortTitle: 'AGM',
     subtitle: 'Management Approval & Order Editing',
-    demoEmail: 'agm@pknavratanaagritech.com',
+    demoEmail: 'agm@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
   accountant: {
@@ -45,7 +45,7 @@ export const PANEL_THEMES = {
     title: 'Account Team Panel',
     shortTitle: 'Accountant',
     subtitle: 'Dues Check, Payments & Invoicing',
-    demoEmail: 'accountant@pknavratanaagritech.com',
+    demoEmail: 'accountant@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
   factory: {
@@ -53,7 +53,7 @@ export const PANEL_THEMES = {
     title: 'Factory Panel',
     shortTitle: 'Factory Unit',
     subtitle: 'Material Visibility & Dispatch Slips',
-    demoEmail: 'factory@pknavratanaagritech.com',
+    demoEmail: 'factory@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
   admin: {
@@ -61,7 +61,7 @@ export const PANEL_THEMES = {
     title: 'Main Admin Panel',
     shortTitle: 'Main Admin',
     subtitle: 'Central Oversight, Teams, Catalog & Reports',
-    demoEmail: 'admin@pknavratanaagritech.com',
+    demoEmail: 'admin@pknavratana.com',
     ...UNIFIED_NAVRATANA_STYLE,
   },
 };
